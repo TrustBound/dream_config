@@ -1,7 +1,7 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/TrustBound/dream/main/ricky_and_lucy.png" alt="Ricky Moony and Lucy, a moon shaped mascot for Dream with the star shaped mascot for Gleam, each with cute cartoon eyes and a smile" width="200">
 
-<b>Type-safe configuration management for Gleam applications</b>
+<b>Typed settings for Gleam. Errors that name the variable.</b>
 
 </div>
 
@@ -18,27 +18,42 @@
 
 <br />
 
-## What is dream_config?
+## What is Dream Config?
 
-A standalone module for loading configuration from environment variables and `.env` files. It is built with the same quality standards as [Dream](https://github.com/TrustBound/dream), but it is completely independent. Use it in any Gleam project.
+Dream Config loads the settings of a Gleam app from environment variables and `.env` files into a typed record. Each read returns a `Result` whose error names the variable, so a missing, empty or wrong setting stops the app at start-up with the reason. The environment wins over a `.env` file, so the values your platform sets are never replaced by a local file.
 
 ## Features
 
-- ✅ Load from environment variables or `.env` files
-- ✅ The environment wins over a `.env` file, so the platform's values are never replaced (the override functions let the file win)
-- ✅ One typed error for every read: `NotSet`, `NotAnInteger` or `Empty`, with the variable name
-- ✅ A typed error for a bad `.env` file, with the path and the line number
-- ✅ Support for strings, integers, and booleans
-- ✅ Required vs optional configuration values, and an empty required value is an error
-- ✅ Zero dependencies on Dream or other frameworks
+### Read settings with types
 
-## Installation
+Required and optional values, read as the type you need. [Read more](https://github.com/TrustBound/dream_config/blob/main/docs/guides/typed-values.md).
 
-```bash
-gleam add dream_config
-```
+| Feature                               | What you get                                                        |
+| ------------------------------------- | ------------------------------------------------------------------- |
+| 🔤 **Strings, integers and booleans** | `get`, `get_required`, `get_int`, `get_required_int` and `get_bool` |
+| ✳️ **Required or optional**            | A required value that is empty is an error                          |
+| 🎚️ **Defaults**                       | A default applies only when the setting is not set                  |
 
-## Quick Start
+### Errors that name the variable
+
+One typed error for every read. [Read more](https://github.com/TrustBound/dream_config/blob/main/docs/guides/getting-started.md#when-a-setting-is-missing-or-wrong).
+
+| Feature                  | What you get                                                     |
+| ------------------------ | ---------------------------------------------------------------- |
+| 🏷️ **Typed errors**      | `NotSet`, `NotAnInteger` or `Empty`, each with the variable name |
+| 💬 **Readable messages** | `describe` turns an error into a message to print at start-up    |
+
+### .env files
+
+Local values in development, with the platform's values untouched. [Read more](https://github.com/TrustBound/dream_config/blob/main/docs/guides/env-files.md).
+
+| Feature                      | What you get                                                                            |
+| ---------------------------- | --------------------------------------------------------------------------------------- |
+| 🥇 **The environment wins**  | A variable that is already set keeps its value; the override functions let the file win |
+| 📂 **A file from a path**    | Load a secrets file, or a second file, from any path                                    |
+| 🧾 **Errors for a bad file** | The path and the line number of the problem                                             |
+
+## A Quick Example
 
 Read your settings into a record. Each error names the variable:
 
@@ -65,44 +80,12 @@ pub fn load_settings() -> Result(Settings, ConfigError) {
 }
 ```
 
-Then load the `.env` file and the settings one time at startup, and stop with the reason when one is missing or wrong:
+**Run this:** `load_settings()` with `DATABASE_URL` and `PORT` set → `Ok(Settings(..))`. With `PORT` unset it returns `Error(NotSet("PORT"))`.
 
-### Start the app or stop with the reason <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/guide_getting_started_main.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a> <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/docs/guides/getting-started.md#start-the-app-or-stop-with-the-reason-"><img align="right" alt="Guide: Load your app's settings at startup" title="Guide: Load your app's settings at startup" src="https://img.shields.io/badge/%F0%9F%93%96_read-guide-blue.svg?style=flat-square"></a>
+## Installation
 
-```gleam
-import dream_config/loader as config
-import gleam/int
-import gleam/io
-import gleam/result
-import snippets/readme_quick_start.{type Settings, load_settings}
-
-pub fn main() -> Nil {
-  case start() {
-    Ok(message) -> io.println(message)
-    Error(reason) -> {
-      io.println_error("Cannot start: " <> reason)
-      halt(1)
-    }
-  }
-}
-
-pub fn start() -> Result(String, String) {
-  // Local values. A variable that is already set keeps its value.
-  use _ <- result.try(
-    config.load_dotenv() |> result.map_error(config.describe_load_error),
-  )
-  use settings <- result.try(
-    load_settings() |> result.map_error(config.describe),
-  )
-  Ok(serve(settings))
-}
-
-fn serve(settings: Settings) -> String {
-  "Listening on port " <> int.to_string(settings.port)
-}
-
-@external(erlang, "erlang", "halt")
-fn halt(status: Int) -> Nil
+```sh
+gleam add dream_config
 ```
 
 ## Guides
@@ -110,33 +93,23 @@ fn halt(status: Int) -> Nil
 - [Getting started](https://github.com/TrustBound/dream_config/blob/main/docs/guides/getting-started.md): load your app's settings into a typed record at startup, stop with a clear message when one is missing, empty or wrong, and test the loader
 - [Use a .env file in development](https://github.com/TrustBound/dream_config/blob/main/docs/guides/env-files.md): which value wins between the environment and the file, the override functions, a secrets file from a path, the file format, and the errors for a bad file
 - [Read optional settings, numbers and flags](https://github.com/TrustBound/dream_config/blob/main/docs/guides/typed-values.md): defaults that apply only when a setting is not set, range checks, and the values that `get_bool` accepts
+- [API reference](https://hexdocs.pm/dream_config): every module and function on HexDocs
 
-## API Reference
+## Requirements
 
-The full API reference is on [HexDocs](https://hexdocs.pm/dream_config).
-
-## Design Principles
-
-dream_config follows Dream's [design principles](https://github.com/TrustBound/dream/blob/release/3.0.0/docs/reference/design-principles.md) and [contributing guide](https://github.com/TrustBound/dream/blob/release/3.0.0/docs/contributing/contributing.md).
+- Gleam 1.19.2 or newer on Erlang/OTP 28 (the versions CI uses). Dream Config reads the environment through Erlang.
+- Its only dependency is the Gleam standard library.
 
 ## About Dream
 
 [Dream](https://github.com/TrustBound/dream) is a collection of Gleam packages for building production web applications. Each package implements its standards completely, shares the same naming and style as the others, and is fully tested. TrustBound builds Dream for its own production systems and shares it in the hope that it helps yours.
 
-dream_config works on its own. You don't need the rest of Dream to use it.
+Dream Config works on its own. You don't need the rest of Dream to use it.
 
 ## Contributing
 
-See the [Contributing Guide](https://github.com/TrustBound/dream_config/blob/main/CONTRIBUTING.md). The coding and testing standards are Dream's: see [Dream's contributing guide](https://github.com/TrustBound/dream/blob/release/3.0.0/docs/contributing/contributing.md).
-
----
+See [CONTRIBUTING.md](CONTRIBUTING.md). The coding and testing standards are Dream's: see [Dream's contributing guide](https://github.com/TrustBound/dream/blob/release/3.0.0/docs/contributing/contributing.md).
 
 ## License
 
 MIT — see [LICENSE.md](https://github.com/TrustBound/dream_config/blob/main/LICENSE.md)
-
----
-
-<div align="center">
-  <sub>Built in Gleam, on the BEAM, by the <a href="https://github.com/trustbound/dream">Dream Team</a> ❤️</sub>
-</div>
