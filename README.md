@@ -20,7 +20,7 @@
 
 ## What is Dream Config?
 
-Dream Config loads the settings of a Gleam app from environment variables and `.env` files into a typed record. Each read returns a `Result` whose error names the variable, so a missing, empty or wrong setting stops the app at start-up with the reason. The environment wins over a `.env` file, so the values your platform sets are never replaced by a local file.
+Dream Config gets your app's settings right before your app starts. Every setting arrives with the type you asked for, so the rest of your code never has to second-guess it. A missing or wrong setting stops the app on the spot, with a message that names exactly which one to fix. And the values your platform sets always win over local files, so what you deploy is what runs.
 
 ## Features
 
