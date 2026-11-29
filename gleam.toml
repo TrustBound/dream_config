@@ -1,6 +1,6 @@
 name = "dream_config"
 version = "2.0.0"
-description = "Type-safe configuration management for Gleam applications"
+description = "Typed settings for Gleam. Errors that name the variable."
 licences = ["MIT"]
 repository = { type = "github", user = "TrustBound", repo = "dream_config" }
 links = [
