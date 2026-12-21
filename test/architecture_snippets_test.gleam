@@ -7,23 +7,23 @@
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_each, describe, it}
-import envoy
-import snippets/architecture_config.{AppConfig}
+import envoy.{set, unset}
+import snippets/architecture_config.{AppConfig, load_config}
 
 pub fn tests() -> TestSuite {
   describe("architecture_config.load_config", [
     after_each(fn() {
-      envoy.unset("DATABASE_URL")
-      envoy.unset("PORT")
+      unset("DATABASE_URL")
+      unset("PORT")
       Ok(Nil)
     }),
     it("reads DATABASE_URL and PORT", fn() {
       // Arrange
-      envoy.set("DATABASE_URL", "postgres://localhost/app")
-      envoy.set("PORT", "8080")
+      set("DATABASE_URL", "postgres://localhost/app")
+      set("PORT", "8080")
 
       // Act
-      let result = architecture_config.load_config()
+      let result = load_config()
 
       // Assert
       result
@@ -33,13 +33,27 @@ pub fn tests() -> TestSuite {
       )
       |> or_fail_with("load_config should read both values")
     }),
-    it("uses port 3000 when PORT is not set", fn() {
+    it("reports a malformed port instead of falling back to 3000", fn() {
       // Arrange
-      envoy.set("DATABASE_URL", "postgres://localhost/app")
-      envoy.unset("PORT")
+      set("DATABASE_URL", "postgres://localhost/app")
+      set("PORT", "eighty")
 
       // Act
-      let result = architecture_config.load_config()
+      let result = load_config()
+
+      // Assert
+      result
+      |> should
+      |> be_equal(Error("Environment variable PORT must be an integer"))
+      |> or_fail_with("The error should name PORT")
+    }),
+    it("uses port 3000 when PORT is not set", fn() {
+      // Arrange
+      set("DATABASE_URL", "postgres://localhost/app")
+      unset("PORT")
+
+      // Act
+      let result = load_config()
 
       // Assert
       result
@@ -51,10 +65,10 @@ pub fn tests() -> TestSuite {
     }),
     it("returns an error when DATABASE_URL is not set", fn() {
       // Arrange
-      envoy.unset("DATABASE_URL")
+      unset("DATABASE_URL")
 
       // Act
-      let result = architecture_config.load_config()
+      let result = load_config()
 
       // Assert
       result

@@ -1,19 +1,19 @@
-//// Tests for the `.env` parser in `dream_config/internal/dotenv`.
+//// Tests for the `.env` parser in `dream_config/dotenv`.
 
-import dream_config/internal/dotenv.{
+import dream_config/dotenv.{
   Backtick, DoubleQuote, EmptyName, MissingEquals, QuoteNotClosed, SingleQuote,
-  TextAfterClosingQuote, Variable,
+  TextAfterClosingQuote, Variable, parse,
 }
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{describe, group, it}
 
 pub fn tests() -> TestSuite {
-  describe("dream_config/internal/dotenv", [
+  describe("dream_config/dotenv", [
     group("parse", [
       it("reads name and value pairs", fn() {
         // Act
-        let result = dotenv.parse("FIRST=one\nSECOND = two \n")
+        let result = parse("FIRST=one\nSECOND = two \n")
 
         // Assert
         result
@@ -23,7 +23,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reads a value at the end of the text without a line break", fn() {
         // Act
-        let result = dotenv.parse("NAME=value")
+        let result = parse("NAME=value")
 
         // Assert
         result
@@ -33,7 +33,7 @@ pub fn tests() -> TestSuite {
       }),
       it("changes names to upper case", fn() {
         // Act
-        let result = dotenv.parse("database_url=postgres://localhost/app")
+        let result = parse("database_url=postgres://localhost/app")
 
         // Assert
         result
@@ -44,7 +44,7 @@ pub fn tests() -> TestSuite {
       it("skips comments, empty lines, indentation and export", fn() {
         // Act
         let result =
-          dotenv.parse(
+          parse(
             "# a comment\n\n  \n\texport NAME=value # trailing comment\n# end",
           )
 
@@ -56,7 +56,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reads an empty value", fn() {
         // Act
-        let result = dotenv.parse("EMPTY=\nCOMMENT_ONLY=# nothing\n")
+        let result = parse("EMPTY=\nCOMMENT_ONLY=# nothing\n")
 
         // Assert
         result
@@ -67,7 +67,7 @@ pub fn tests() -> TestSuite {
       it("reads double quoted, single quoted and backtick values", fn() {
         // Act
         let result =
-          dotenv.parse(
+          parse(
             "DOUBLE=\"a # b \\\" c\\nd\"\nSINGLE=' x \\' y '\nBACKTICK=`p \\` q`\n",
           )
 
@@ -85,7 +85,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reads spaces, tabs and a comment after a closing quote", fn() {
         // Act
-        let result = dotenv.parse("KEY=\"value\" \t# comment\nNEXT='x'")
+        let result = parse("KEY=\"value\" \t# comment\nNEXT='x'")
 
         // Assert
         result
@@ -95,7 +95,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reads a quoted value over several lines", fn() {
         // Act
-        let result = dotenv.parse("KEY=\"line one\nline two\"\nNEXT=x\n")
+        let result = parse("KEY=\"line one\nline two\"\nNEXT=x\n")
 
         // Assert
         result
@@ -107,7 +107,7 @@ pub fn tests() -> TestSuite {
       }),
       it("counts the lines inside a quoted value", fn() {
         // Act
-        let result = dotenv.parse("KEY=\"line one\nline two\"\nBROKEN\n")
+        let result = parse("KEY=\"line one\nline two\"\nBROKEN\n")
 
         // Assert
         result
@@ -117,7 +117,7 @@ pub fn tests() -> TestSuite {
       }),
       it("reads Windows line endings", fn() {
         // Act
-        let result = dotenv.parse("FIRST=one\r\nSECOND=two\r\n")
+        let result = parse("FIRST=one\r\nSECOND=two\r\n")
 
         // Assert
         result
@@ -127,7 +127,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns an error for an empty name", fn() {
         // Act
-        let result = dotenv.parse("OK=1\n=value\n")
+        let result = parse("OK=1\n=value\n")
 
         // Assert
         result
@@ -137,7 +137,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns an error for a name without = at the end of the text", fn() {
         // Act
-        let result = dotenv.parse("OK=1\nNAME")
+        let result = parse("OK=1\nNAME")
 
         // Assert
         result
@@ -147,7 +147,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns the opening line for a single quote that is not closed", fn() {
         // Act
-        let result = dotenv.parse("OK=1\nKEY='open\nmore\n")
+        let result = parse("OK=1\nKEY='open\nmore\n")
 
         // Assert
         result
@@ -157,7 +157,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns an error for a backtick that is not closed", fn() {
         // Act
-        let result = dotenv.parse("KEY=`open")
+        let result = parse("KEY=`open")
 
         // Assert
         result
@@ -167,7 +167,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns an error for text after a closing quote", fn() {
         // Act
-        let result = dotenv.parse("KEY=\"value\" extra\n")
+        let result = parse("KEY=\"value\" extra\n")
 
         // Assert
         result
@@ -177,7 +177,7 @@ pub fn tests() -> TestSuite {
       }),
       it("skips one byte order mark at the start of the text", fn() {
         // Act
-        let result = dotenv.parse("\u{FEFF}NAME=value\n")
+        let result = parse("\u{FEFF}NAME=value\n")
 
         // Assert
         result

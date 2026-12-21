@@ -1,5 +1,5 @@
 name = "dream_config"
-version = "2.0.0"
+version = "3.0.0"
 description = "Typed settings for Gleam. Errors that name the variable."
 licences = ["MIT"]
 repository = { type = "github", user = "TrustBound", repo = "dream_config" }
@@ -16,12 +16,15 @@ pages = [
 ]
 
 [dependencies]
+dream_errors = ">= 2.0.0 and < 3.0.0"
 gleam_stdlib = ">= 1.0.0 and < 2.0.0"
 envoy = ">= 1.0.0 and < 2.0.0"
 
 [dev-dependencies]
 dream_test = ">= 3.0.0 and < 4.0.0"
 dream_snippets = ">= 1.0.0 and < 2.0.0"
+dream_quality = "1.0.0"
+dream_standards = "1.0.0"
 
 [tools.dream_snippets]
 # Changelog sections and release notes before this version are history. They are not checked.

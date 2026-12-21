@@ -7,25 +7,25 @@
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_each, describe, it}
-import envoy
-import snippets/deployment_guide_config.{Config}
+import envoy.{set, unset}
+import snippets/deployment_guide_config.{Config, load}
 
 pub fn tests() -> TestSuite {
   describe("deployment_guide_config.load", [
     after_each(fn() {
-      envoy.unset("DATABASE_URL")
-      envoy.unset("SECRET_KEY")
-      envoy.unset("PORT")
+      unset("DATABASE_URL")
+      unset("SECRET_KEY")
+      unset("PORT")
       Ok(Nil)
     }),
     it("returns the config when every variable is set", fn() {
       // Arrange
-      envoy.set("DATABASE_URL", "postgres://localhost/app")
-      envoy.set("SECRET_KEY", "example-secret-key")
-      envoy.set("PORT", "8080")
+      set("DATABASE_URL", "postgres://localhost/app")
+      set("SECRET_KEY", "example-secret-key")
+      set("PORT", "8080")
 
       // Act
-      let result = deployment_guide_config.load()
+      let result = load()
 
       // Assert
       result
@@ -41,12 +41,12 @@ pub fn tests() -> TestSuite {
     }),
     it("uses port 3000 when PORT is not set", fn() {
       // Arrange
-      envoy.set("DATABASE_URL", "postgres://localhost/app")
-      envoy.set("SECRET_KEY", "example-secret-key")
-      envoy.unset("PORT")
+      set("DATABASE_URL", "postgres://localhost/app")
+      set("SECRET_KEY", "example-secret-key")
+      unset("PORT")
 
       // Act
-      let result = deployment_guide_config.load()
+      let result = load()
 
       // Assert
       result
@@ -62,12 +62,12 @@ pub fn tests() -> TestSuite {
     }),
     it("returns an error when PORT is not a number", fn() {
       // Arrange
-      envoy.set("DATABASE_URL", "postgres://localhost/app")
-      envoy.set("SECRET_KEY", "example-secret-key")
-      envoy.set("PORT", "eighty")
+      set("DATABASE_URL", "postgres://localhost/app")
+      set("SECRET_KEY", "example-secret-key")
+      set("PORT", "eighty")
 
       // Act
-      let result = deployment_guide_config.load()
+      let result = load()
 
       // Assert
       result
@@ -77,12 +77,12 @@ pub fn tests() -> TestSuite {
     }),
     it("returns an error when DATABASE_URL is not set", fn() {
       // Arrange
-      envoy.unset("DATABASE_URL")
-      envoy.set("SECRET_KEY", "example-secret-key")
-      envoy.set("PORT", "8080")
+      unset("DATABASE_URL")
+      set("SECRET_KEY", "example-secret-key")
+      set("PORT", "8080")
 
       // Act
-      let result = deployment_guide_config.load()
+      let result = load()
 
       // Assert
       result
@@ -92,12 +92,12 @@ pub fn tests() -> TestSuite {
     }),
     it("returns an error when SECRET_KEY is not set", fn() {
       // Arrange
-      envoy.set("DATABASE_URL", "postgres://localhost/app")
-      envoy.unset("SECRET_KEY")
-      envoy.set("PORT", "8080")
+      set("DATABASE_URL", "postgres://localhost/app")
+      unset("SECRET_KEY")
+      set("PORT", "8080")
 
       // Act
-      let result = deployment_guide_config.load()
+      let result = load()
 
       // Assert
       result

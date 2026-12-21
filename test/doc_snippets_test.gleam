@@ -4,41 +4,41 @@
 //// every variable that a test can set and deletes the `.env` file that a
 //// test can write.
 
-import dream_config/loader.{FileNotFound, NotAnInteger}
-import dream_test/file
+import dream_config/loader.{FileNotFound, NotAnInteger, format_load_error}
+import dream_test/file.{error_to_string, write}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_each, describe, group, it}
-import envoy
-import fixtures/test_file
-import gleam/option
+import envoy.{get, set, unset}
+import fixtures/test_file.{delete_if_present}
+import gleam/option.{None, Some}
 import gleam/result
-import snippets/doc_describe
-import snippets/doc_describe_load_error
-import snippets/doc_get
-import snippets/doc_get_required
-import snippets/doc_get_required_int
-import snippets/doc_load_dotenv
-import snippets/doc_load_dotenv_from
-import snippets/doc_load_dotenv_override
-import snippets/doc_load_dotenv_override_from
+import snippets/doc_describe.{port_problem}
+import snippets/doc_describe_load_error.{load_or_explain}
+import snippets/doc_get.{api_key}
+import snippets/doc_get_required.{database_url}
+import snippets/doc_get_required_int.{listen_address}
+import snippets/doc_load_dotenv.{database_url_at_startup}
+import snippets/doc_load_dotenv_from.{load_settings_file}
+import snippets/doc_load_dotenv_override.{database_url_from_file}
+import snippets/doc_load_dotenv_override_from.{load_profile}
 
 pub fn tests() -> TestSuite {
   describe("doc comment snippets", [
     after_each(fn() {
-      envoy.unset("DATABASE_URL")
-      envoy.unset("PORT")
-      envoy.unset("API_KEY")
-      envoy.unset("DREAM_CONFIG_SNIPPET_GREETING")
-      test_file.delete_if_present(".env")
+      unset("DATABASE_URL")
+      unset("PORT")
+      unset("API_KEY")
+      unset("DREAM_CONFIG_SNIPPET_GREETING")
+      delete_if_present(".env")
     }),
     group("doc_load_dotenv.database_url_at_startup", [
       it("returns DATABASE_URL", fn() {
         // Arrange
-        envoy.set("DATABASE_URL", "postgres://localhost/app")
+        set("DATABASE_URL", "postgres://localhost/app")
 
         // Act
-        let result = doc_load_dotenv.database_url_at_startup()
+        let result = database_url_at_startup()
 
         // Assert
         result
@@ -48,7 +48,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns the text of the error when DATABASE_URL is not set", fn() {
         // Act
-        let result = doc_load_dotenv.database_url_at_startup()
+        let result = database_url_at_startup()
 
         // Assert
         result
@@ -60,17 +60,14 @@ pub fn tests() -> TestSuite {
     group("doc_load_dotenv_override.database_url_from_file", [
       it("returns the value of the .env file over the environment", fn() {
         // Arrange
-        envoy.set("DATABASE_URL", "postgres://db.internal:5432/myapp")
+        set("DATABASE_URL", "postgres://db.internal:5432/myapp")
         use _ <- result.try(
-          file.write(
-            ".env",
-            "DATABASE_URL=postgres://localhost:5432/myapp_dev\n",
-          )
-          |> result.map_error(file.error_to_string),
+          write(".env", "DATABASE_URL=postgres://localhost:5432/myapp_dev\n")
+          |> result.map_error(error_to_string),
         )
 
         // Act
-        let result = doc_load_dotenv_override.database_url_from_file()
+        let result = database_url_from_file()
 
         // Assert
         result
@@ -81,12 +78,12 @@ pub fn tests() -> TestSuite {
       it("returns the text of the error for a malformed .env file", fn() {
         // Arrange
         use _ <- result.try(
-          file.write(".env", "DATABASE_URL\n")
-          |> result.map_error(file.error_to_string),
+          write(".env", "DATABASE_URL\n")
+          |> result.map_error(error_to_string),
         )
 
         // Act
-        let result = doc_load_dotenv_override.database_url_from_file()
+        let result = database_url_from_file()
 
         // Assert
         result
@@ -100,8 +97,7 @@ pub fn tests() -> TestSuite {
     group("doc_load_dotenv_from.load_settings_file", [
       it("returns Ok(Nil) for a valid file", fn() {
         // Act
-        let result =
-          doc_load_dotenv_from.load_settings_file("test/fixtures/myapp.env")
+        let result = load_settings_file("test/fixtures/myapp.env")
 
         // Assert
         result
@@ -111,10 +107,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns FileNotFound for a missing file", fn() {
         // Act
-        let result =
-          doc_load_dotenv_from.load_settings_file(
-            "test/fixtures/does_not_exist.env",
-          )
+        let result = load_settings_file("test/fixtures/does_not_exist.env")
 
         // Assert
         result
@@ -126,14 +119,14 @@ pub fn tests() -> TestSuite {
     group("doc_load_dotenv_override_from.load_profile", [
       it("replaces a variable that is set", fn() {
         // Arrange
-        envoy.set("DREAM_CONFIG_SNIPPET_GREETING", "from the environment")
+        set("DREAM_CONFIG_SNIPPET_GREETING", "from the environment")
         use _ <- result.try(
-          doc_load_dotenv_override_from.load_profile("test/fixtures/myapp.env")
-          |> result.map_error(loader.describe_load_error),
+          load_profile("test/fixtures/myapp.env")
+          |> result.map_error(format_load_error),
         )
 
         // Act
-        let result = envoy.get("DREAM_CONFIG_SNIPPET_GREETING")
+        let result = get("DREAM_CONFIG_SNIPPET_GREETING")
 
         // Assert
         result
@@ -145,10 +138,10 @@ pub fn tests() -> TestSuite {
     group("doc_get_required.database_url", [
       it("returns DATABASE_URL", fn() {
         // Arrange
-        envoy.set("DATABASE_URL", "postgres://localhost/app")
+        set("DATABASE_URL", "postgres://localhost/app")
 
         // Act
-        let result = doc_get_required.database_url()
+        let result = database_url()
 
         // Assert
         result
@@ -158,7 +151,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns a message when DATABASE_URL is not set", fn() {
         // Act
-        let result = doc_get_required.database_url()
+        let result = database_url()
 
         // Assert
         result
@@ -170,10 +163,10 @@ pub fn tests() -> TestSuite {
       }),
       it("returns a message when DATABASE_URL is empty", fn() {
         // Arrange
-        envoy.set("DATABASE_URL", "")
+        set("DATABASE_URL", "")
 
         // Act
-        let result = doc_get_required.database_url()
+        let result = database_url()
 
         // Assert
         result
@@ -187,35 +180,35 @@ pub fn tests() -> TestSuite {
     group("doc_get.api_key", [
       it("returns Some when API_KEY is set", fn() {
         // Arrange
-        envoy.set("API_KEY", "example-api-key")
+        set("API_KEY", "example-api-key")
 
         // Act
-        let result = doc_get.api_key()
+        let result = api_key()
 
         // Assert
         result
         |> should
-        |> be_equal(option.Some("example-api-key"))
+        |> be_equal(Some("example-api-key"))
         |> or_fail_with("api_key should read API_KEY")
       }),
       it("returns None when API_KEY is not set", fn() {
         // Act
-        let result = doc_get.api_key()
+        let result = api_key()
 
         // Assert
         result
         |> should
-        |> be_equal(option.None)
+        |> be_equal(None)
         |> or_fail_with("api_key should be None")
       }),
     ]),
     group("doc_get_required_int.listen_address", [
       it("uses PORT", fn() {
         // Arrange
-        envoy.set("PORT", "8080")
+        set("PORT", "8080")
 
         // Act
-        let result = doc_get_required_int.listen_address()
+        let result = listen_address()
 
         // Assert
         result
@@ -225,10 +218,10 @@ pub fn tests() -> TestSuite {
       }),
       it("returns NotAnInteger when PORT is not an integer", fn() {
         // Arrange
-        envoy.set("PORT", "eighty")
+        set("PORT", "eighty")
 
         // Act
-        let result = doc_get_required_int.listen_address()
+        let result = listen_address()
 
         // Assert
         result
@@ -240,10 +233,10 @@ pub fn tests() -> TestSuite {
     group("doc_describe.port_problem", [
       it("describes a PORT that is not an integer", fn() {
         // Arrange
-        envoy.set("PORT", "eighty")
+        set("PORT", "eighty")
 
         // Act
-        let result = doc_describe.port_problem()
+        let result = port_problem()
 
         // Assert
         result
@@ -253,10 +246,10 @@ pub fn tests() -> TestSuite {
       }),
       it("says that a valid PORT is valid", fn() {
         // Arrange
-        envoy.set("PORT", "8080")
+        set("PORT", "8080")
 
         // Act
-        let result = doc_describe.port_problem()
+        let result = port_problem()
 
         // Assert
         result
@@ -268,10 +261,7 @@ pub fn tests() -> TestSuite {
     group("doc_describe_load_error.load_or_explain", [
       it("explains a line that is not valid", fn() {
         // Act
-        let result =
-          doc_describe_load_error.load_or_explain(
-            "test/fixtures/missing_equals.env",
-          )
+        let result = load_or_explain("test/fixtures/missing_equals.env")
 
         // Assert
         result
@@ -283,8 +273,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns Ok(Nil) for a valid file", fn() {
         // Act
-        let result =
-          doc_describe_load_error.load_or_explain("test/fixtures/myapp.env")
+        let result = load_or_explain("test/fixtures/myapp.env")
 
         // Assert
         result

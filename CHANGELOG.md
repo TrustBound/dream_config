@@ -5,6 +5,18 @@ All notable changes to `dream_config` will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - Unreleased
+
+### Breaking
+
+- Replace `loader.describe_load_error` with `loader.format_load_error`. Its message and the file loading rules are unchanged.
+
+### Added
+
+- Read variables without setting them with `dotenv.parse`. Use `loader.get_optional` for an optional setting.
+- Map configuration, file and parsing errors to Dream Errors 2 while preserving their original causes.
+- Run the full Dream Standards checker with `make check`.
+
 ## [2.0.0] - 2026-11-24
 
 Version 1.1.0 was never released. Its changes are part of 2.0.0.
