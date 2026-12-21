@@ -42,13 +42,13 @@ Every read function returns the same error type, `ConfigError`. It has three var
 
 Read an optional number with `get_int`, and match on the error. Use the default only for `NotSet`, and pass every other result on:
 
-### Use a default only when the setting is not set <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/guide_typed_values_port.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Use a default only when the setting is not set <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/guide_typed_values_port.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_config/loader.{type ConfigError, NotSet} as config
+import dream_config/loader.{type ConfigError, NotSet, get_int}
 
 pub fn port() -> Result(Int, ConfigError) {
-  case config.get_int("PORT") {
+  case get_int("PORT") {
     Error(NotSet(_)) -> Ok(3000)
     other -> other
   }
@@ -57,7 +57,7 @@ pub fn port() -> Result(Int, ConfigError) {
 
 `get_int("PORT")` returns `Error(NotSet("PORT"))` when the variable is not set, and `port()` returns `Ok(3000)`. With `PORT=8080`, it returns `Ok(8080)`. With `PORT=eighty`, `get_int` returns a different error, and `port()` passes it on:
 
-### A port that is not an integer <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/outputs/guide_typed_values_step_1_not_an_integer.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### A port that is not an integer <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/outputs/guide_typed_values_step_1_not_an_integer.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Error(NotAnInteger("PORT", "eighty"))
@@ -65,7 +65,7 @@ Error(NotAnInteger("PORT", "eighty"))
 
 An empty value is not an integer either. With `PORT` set to an empty string, `port()` returns:
 
-### An empty port <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/outputs/guide_typed_values_step_1_empty.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### An empty port <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/outputs/guide_typed_values_step_1_empty.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Error(NotAnInteger("PORT", ""))
@@ -73,7 +73,7 @@ Error(NotAnInteger("PORT", ""))
 
 The result is a `Result(Int, ConfigError)`, the same type as the required reads, so `port()` fits into the `result.try` chain of your settings loader. When the app stops, `config.describe` gives the text for the error. For `PORT=eighty`, that is:
 
-### The text for a port that is not an integer <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/outputs/guide_typed_values_step_1_describe.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### The text for a port that is not an integer <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/outputs/guide_typed_values_step_1_describe.txt"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```text
 Environment variable PORT must be an integer
@@ -85,21 +85,18 @@ Do not write `config.get_int("PORT") |> result.unwrap(3000)`. `result.unwrap` th
 
 Use `get` for an optional string. Its only error is `NotSet`, so a short `case` or `option.from_result` is enough:
 
-### Read an optional value <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/doc_get.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Read an optional value <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_get.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_config/loader as config
+import dream_config/loader.{get_optional}
 import gleam/option.{type Option}
 
 pub fn api_key() -> Option(String) {
-  case config.get("API_KEY") {
-    Ok(key) -> option.Some(key)
-    Error(_) -> option.None
-  }
+  get_optional("API_KEY")
 }
 ```
 
-With `API_KEY=example-api-key`, `api_key()` returns `Some("example-api-key")`. With no `API_KEY`, it returns `None`. Keep the `Option` when the rest of your code must know that there is no key, for example to turn off a feature. Use `result.unwrap("default")` on `config.get(name)` when a default is enough.
+With `API_KEY=example-api-key`, `api_key()` returns `Some("example-api-key")`. With no `API_KEY`, it returns `None`. Keep the `Option` when the rest of your code must know that there is no key, for example to turn off a feature. Use `option.unwrap("default")` on `get_optional(name)` when a default is enough.
 
 An empty value is a value. With `API_KEY` set to an empty string, `api_key()` returns `Some("")`. When an empty string is not valid, read the setting with `get_required`, which returns `Empty(name)` for it.
 
@@ -107,13 +104,13 @@ An empty value is a value. With `API_KEY` set to an empty string, `api_key()` re
 
 `get_bool` reads a switch. It never fails: it returns `True` or `False`.
 
-### Pick a log level from DEBUG <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/readme_boolean_values.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Pick a log level from DEBUG <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/readme_boolean_values.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_config/loader as config
+import dream_config/loader.{get_bool}
 
 pub fn log_level() -> String {
-  let debug_mode = config.get_bool("DEBUG")
+  let debug_mode = get_bool("DEBUG")
   case debug_mode {
     True -> "debug"
     False -> "info"
@@ -140,21 +137,23 @@ These are the values that `get_bool("DEBUG")` reads, from a test that sets each 
 
 A number can parse and still be wrong: a pool size of 0, a timeout of -1. Read it with `get_required_int`, then check it:
 
-### Check a pool size <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/guide_typed_values_pool_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Check a pool size <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/guide_typed_values_pool_size.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
-import dream_config/loader as config
-import gleam/int
-import gleam/result
+import dream_config/loader.{describe, get_required_int}
+import gleam/int.{to_string}
+import gleam/result.{map_error, try}
 
 pub fn pool_size() -> Result(Int, String) {
-  use size <- result.try(
-    config.get_required_int("POOL_SIZE") |> result.map_error(config.describe),
-  )
-  case size >= 1 && size <= 100 {
-    True -> Ok(size)
-    False ->
-      Error("POOL_SIZE must be from 1 to 100, got " <> int.to_string(size))
+  use size <- try(get_required_int("POOL_SIZE") |> map_error(describe))
+  validate_pool_size(size)
+}
+
+fn validate_pool_size(size: Int) -> Result(Int, String) {
+  case size {
+    n if n < 1 || n > 100 ->
+      Error("POOL_SIZE must be from 1 to 100, got " <> to_string(n))
+    n -> Ok(n)
   }
 }
 ```
@@ -175,7 +174,7 @@ Write your own message the same way: name the variable, say what is allowed, and
 
 | Your setting | Use | What happens with a bad value |
 |:---|:---|:---|
-| An optional string | `get(name)`, then `option.from_result` or `result.unwrap` | Any string is valid, the empty string too. |
+| An optional string | `get_optional(name)` | Any string is valid, the empty string too. |
 | An optional number with a default | `get_int(name)`, and the default only for `NotSet`, as in [Step 1](#step-1-give-an-optional-number-a-default) | `NotAnInteger(name, value)`. |
 | A required string | `get_required(name)` | `Empty(name)` for an empty value. |
 | A required number | `get_required_int(name)` | `NotAnInteger(name, value)`, or `Empty(name)`. |
@@ -204,20 +203,20 @@ A space around the value makes it fail. A `.env` file removes the spaces around 
 
 Test every case of an optional setting: not set, set and valid, and set but wrong. Here is a test module for `port()` from Step 1. It uses [dream_test](https://hexdocs.pm/dream_test):
 
-### Test port for each case <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/guide_typed_values_testing.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+### Test port for each case <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/guide_typed_values_testing.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 
 ```gleam
 import dream_config/loader.{NotAnInteger}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_each, describe, it}
-import envoy
+import envoy.{set, unset}
 import snippets/guide_typed_values_port.{port}
 
 pub fn tests() -> TestSuite {
   describe("port", [
     after_each(fn() {
-      envoy.unset("PORT")
+      unset("PORT")
       Ok(Nil)
     }),
     it("uses 3000 when PORT is not set", fn() {
@@ -232,7 +231,7 @@ pub fn tests() -> TestSuite {
     }),
     it("reads PORT when it is a number", fn() {
       // Arrange
-      envoy.set("PORT", "8080")
+      set("PORT", "8080")
 
       // Act
       let result = port()
@@ -245,7 +244,7 @@ pub fn tests() -> TestSuite {
     }),
     it("rejects a PORT that is not a number", fn() {
       // Arrange
-      envoy.set("PORT", "80a")
+      set("PORT", "80a")
 
       // Act
       let result = port()

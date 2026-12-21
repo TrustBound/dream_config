@@ -5,19 +5,21 @@
 //// write, so each test starts from the same state.
 
 import dream_config/loader.{
-  Backtick, DoubleQuote, Empty, EmptyName, FileNotFound, FileNotReadable,
-  FileNotUtf8, MissingEquals, NotAnInteger, NotSet, QuoteNotClosed, SingleQuote,
-  TextAfterClosingQuote,
+  type LoadError, Backtick, DoubleQuote, Empty, EmptyName, FileNotFound,
+  FileNotReadable, FileNotUtf8, MissingEquals, NotAnInteger, NotSet,
+  QuoteNotClosed, SingleQuote, TextAfterClosingQuote, format_load_error,
+  get_bool, get_int, get_required, get_required_int, load_dotenv,
+  load_dotenv_from, load_dotenv_override, load_dotenv_override_from,
 }
-import dream_test/file
+import dream_test/file.{error_to_string, read, write}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_each, describe, group, it}
-import envoy
-import fixtures/test_file
-import gleam/list
+import envoy.{set, unset}
+import fixtures/test_file.{delete_if_present, make_unreadable}
+import gleam/list.{flatten, map}
 import gleam/result
-import gleam/string
+import gleam/string.{starts_with}
 
 const variable = "DREAM_CONFIG_TEST_VALUE"
 
@@ -40,18 +42,18 @@ const bad_line_path = "build/dream_config_bad_line_test.env"
 pub fn tests() -> TestSuite {
   describe("dream_config/loader", [
     after_each(fn() {
-      envoy.unset(variable)
-      envoy.unset(greeting)
-      envoy.unset(good_name)
-      envoy.unset(repeated)
-      use _ <- result.try(test_file.delete_if_present(unreadable_path))
-      use _ <- result.try(test_file.delete_if_present(bad_line_path))
-      test_file.delete_if_present(default_path)
+      unset(variable)
+      unset(greeting)
+      unset(good_name)
+      unset(repeated)
+      use _ <- result.try(delete_if_present(unreadable_path))
+      use _ <- result.try(delete_if_present(bad_line_path))
+      delete_if_present(default_path)
     }),
     group("get", [
       it("returns the value when the variable is set", fn() {
         // Arrange
-        envoy.set(variable, "some value")
+        set(variable, "some value")
 
         // Act
         let result = loader.get(variable)
@@ -64,7 +66,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns NotSet when the variable is not set", fn() {
         // Arrange
-        envoy.unset(variable)
+        unset(variable)
 
         // Act
         let result = loader.get(variable)
@@ -79,10 +81,10 @@ pub fn tests() -> TestSuite {
     group("get_required", [
       it("returns the value when the variable is set", fn() {
         // Arrange
-        envoy.set(variable, "postgres://localhost/app")
+        set(variable, "postgres://localhost/app")
 
         // Act
-        let result = loader.get_required(variable)
+        let result = get_required(variable)
 
         // Assert
         result
@@ -92,10 +94,10 @@ pub fn tests() -> TestSuite {
       }),
       it("returns an error with the name when the variable is not set", fn() {
         // Arrange
-        envoy.unset(variable)
+        unset(variable)
 
         // Act
-        let result = loader.get_required(variable)
+        let result = get_required(variable)
 
         // Assert
         result
@@ -107,10 +109,10 @@ pub fn tests() -> TestSuite {
     group("get_int", [
       it("returns the integer when the value is an integer", fn() {
         // Arrange
-        envoy.set(variable, "8080")
+        set(variable, "8080")
 
         // Act
-        let result = loader.get_int(variable)
+        let result = get_int(variable)
 
         // Assert
         result
@@ -120,10 +122,10 @@ pub fn tests() -> TestSuite {
       }),
       it("returns a negative integer when the value is negative", fn() {
         // Arrange
-        envoy.set(variable, "-5")
+        set(variable, "-5")
 
         // Act
-        let result = loader.get_int(variable)
+        let result = get_int(variable)
 
         // Assert
         result
@@ -133,10 +135,10 @@ pub fn tests() -> TestSuite {
       }),
       it("returns NotAnInteger when the value is not an integer", fn() {
         // Arrange
-        envoy.set(variable, "eighty")
+        set(variable, "eighty")
 
         // Act
-        let result = loader.get_int(variable)
+        let result = get_int(variable)
 
         // Assert
         result
@@ -146,10 +148,10 @@ pub fn tests() -> TestSuite {
       }),
       it("returns NotAnInteger when the value is empty", fn() {
         // Arrange
-        envoy.set(variable, "")
+        set(variable, "")
 
         // Act
-        let result = loader.get_int(variable)
+        let result = get_int(variable)
 
         // Assert
         result
@@ -159,10 +161,10 @@ pub fn tests() -> TestSuite {
       }),
       it("returns NotSet when the variable is not set", fn() {
         // Arrange
-        envoy.unset(variable)
+        unset(variable)
 
         // Act
-        let result = loader.get_int(variable)
+        let result = get_int(variable)
 
         // Assert
         result
@@ -174,10 +176,10 @@ pub fn tests() -> TestSuite {
     group("get_required_int", [
       it("returns the integer when the value is an integer", fn() {
         // Arrange
-        envoy.set(variable, "8080")
+        set(variable, "8080")
 
         // Act
-        let result = loader.get_required_int(variable)
+        let result = get_required_int(variable)
 
         // Assert
         result
@@ -189,10 +191,10 @@ pub fn tests() -> TestSuite {
         "returns an error with the name when the value is not an integer",
         fn() {
           // Arrange
-          envoy.set(variable, "eighty")
+          set(variable, "eighty")
 
           // Act
-          let result = loader.get_required_int(variable)
+          let result = get_required_int(variable)
 
           // Assert
           result
@@ -203,10 +205,10 @@ pub fn tests() -> TestSuite {
       ),
       it("returns an error with the name when the variable is not set", fn() {
         // Arrange
-        envoy.unset(variable)
+        unset(variable)
 
         // Act
-        let result = loader.get_required_int(variable)
+        let result = get_required_int(variable)
 
         // Assert
         result
@@ -217,16 +219,16 @@ pub fn tests() -> TestSuite {
     ]),
     group(
       "get_bool",
-      list.flatten([
-        list.map(
+      flatten([
+        map(
           ["true", "True", "TRUE", "tRUE", "yes", "Yes", "YES", "yEs", "1"],
           fn(value) {
             it("returns True for " <> value, fn() {
               // Arrange
-              envoy.set(variable, value)
+              set(variable, value)
 
               // Act
-              let result = loader.get_bool(variable)
+              let result = get_bool(variable)
 
               // Assert
               result
@@ -236,15 +238,15 @@ pub fn tests() -> TestSuite {
             })
           },
         ),
-        list.map(
+        map(
           ["false", "FALSE", "0", "no", "No", "", "on", " true", "yes ", "2"],
           fn(value) {
             it("returns False for \"" <> value <> "\"", fn() {
               // Arrange
-              envoy.set(variable, value)
+              set(variable, value)
 
               // Act
-              let result = loader.get_bool(variable)
+              let result = get_bool(variable)
 
               // Assert
               result
@@ -257,10 +259,10 @@ pub fn tests() -> TestSuite {
         [
           it("returns False when the variable is not set", fn() {
             // Arrange
-            envoy.unset(variable)
+            unset(variable)
 
             // Act
-            let result = loader.get_bool(variable)
+            let result = get_bool(variable)
 
             // Assert
             result
@@ -276,7 +278,7 @@ pub fn tests() -> TestSuite {
     group("load_dotenv_from", [
       it("returns Ok(Nil) for a valid file", fn() {
         // Act
-        let result = loader.load_dotenv_from("test/fixtures/myapp.env")
+        let result = load_dotenv_from("test/fixtures/myapp.env")
 
         // Assert
         result
@@ -286,9 +288,9 @@ pub fn tests() -> TestSuite {
       }),
       it("sets the variables of a valid file", fn() {
         // Arrange
-        envoy.unset(greeting)
+        unset(greeting)
         use _ <- result.try(
-          described(loader.load_dotenv_from("test/fixtures/myapp.env")),
+          described(load_dotenv_from("test/fixtures/myapp.env")),
         )
 
         // Act
@@ -302,7 +304,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns an error when the file does not exist", fn() {
         // Act
-        let result = loader.load_dotenv_from("test/fixtures/does_not_exist.env")
+        let result = load_dotenv_from("test/fixtures/does_not_exist.env")
 
         // Assert
         result
@@ -312,7 +314,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns an error when the path is a directory", fn() {
         // Act
-        let result = loader.load_dotenv_from("test/fixtures")
+        let result = load_dotenv_from("test/fixtures")
 
         // Assert
         result
@@ -328,16 +330,16 @@ pub fn tests() -> TestSuite {
       it("returns an error when the file cannot be read", fn() {
         // Arrange
         use _ <- result.try(
-          file.write(unreadable_path, "DREAM_CONFIG_TEST_VALUE=1\n")
-          |> result.map_error(file.error_to_string),
+          write(unreadable_path, "DREAM_CONFIG_TEST_VALUE=1\n")
+          |> result.map_error(error_to_string),
         )
         use _ <- result.try(
-          test_file.make_unreadable(unreadable_path)
+          make_unreadable(unreadable_path)
           |> result.replace_error("Cannot make the test file unreadable"),
         )
 
         // Act
-        let result = loader.load_dotenv_from(unreadable_path)
+        let result = load_dotenv_from(unreadable_path)
 
         // Assert
         result
@@ -352,7 +354,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns an error when the file is not UTF-8", fn() {
         // Act
-        let result = loader.load_dotenv_from("test/fixtures/not_utf8.env")
+        let result = load_dotenv_from("test/fixtures/not_utf8.env")
 
         // Assert
         result
@@ -364,7 +366,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns an error with the line number for a line without =", fn() {
         // Act
-        let result = loader.load_dotenv_from("test/fixtures/missing_equals.env")
+        let result = load_dotenv_from("test/fixtures/missing_equals.env")
 
         // Assert
         result
@@ -374,11 +376,9 @@ pub fn tests() -> TestSuite {
       }),
       it("sets no variable when a line is not valid", fn() {
         // Arrange
-        envoy.unset(good_name)
+        unset(good_name)
         use _ <- result.try(
-          expect_load_error(loader.load_dotenv_from(
-            "test/fixtures/missing_equals.env",
-          )),
+          expect_load_error(load_dotenv_from("test/fixtures/missing_equals.env")),
         )
 
         // Act
@@ -392,7 +392,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns an error for a quote that is not closed", fn() {
         // Act
-        let result = loader.load_dotenv_from("test/fixtures/unclosed_quote.env")
+        let result = load_dotenv_from("test/fixtures/unclosed_quote.env")
 
         // Assert
         result
@@ -410,8 +410,8 @@ pub fn tests() -> TestSuite {
     group("which value wins", [
       it("load_dotenv_from keeps a variable that is already set", fn() {
         // Arrange
-        envoy.set(variable, "from the environment")
-        use _ <- result.try(described(loader.load_dotenv_from(precedence_path)))
+        set(variable, "from the environment")
+        use _ <- result.try(described(load_dotenv_from(precedence_path)))
 
         // Act
         let result = envoy.get(variable)
@@ -424,8 +424,8 @@ pub fn tests() -> TestSuite {
       }),
       it("load_dotenv_from keeps a variable that is set to empty", fn() {
         // Arrange
-        envoy.set(variable, "")
-        use _ <- result.try(described(loader.load_dotenv_from(precedence_path)))
+        set(variable, "")
+        use _ <- result.try(described(load_dotenv_from(precedence_path)))
 
         // Act
         let result = envoy.get(variable)
@@ -438,8 +438,8 @@ pub fn tests() -> TestSuite {
       }),
       it("load_dotenv_from sets a variable that is not set", fn() {
         // Arrange
-        envoy.unset(variable)
-        use _ <- result.try(described(loader.load_dotenv_from(precedence_path)))
+        unset(variable)
+        use _ <- result.try(described(load_dotenv_from(precedence_path)))
 
         // Act
         let result = envoy.get(variable)
@@ -454,8 +454,8 @@ pub fn tests() -> TestSuite {
       }),
       it("load_dotenv_from uses the last line for a repeated name", fn() {
         // Arrange
-        envoy.unset(repeated)
-        use _ <- result.try(described(loader.load_dotenv_from(precedence_path)))
+        unset(repeated)
+        use _ <- result.try(described(load_dotenv_from(precedence_path)))
 
         // Act
         let result = envoy.get(repeated)
@@ -468,12 +468,12 @@ pub fn tests() -> TestSuite {
       }),
       it("load_dotenv keeps a variable that is already set", fn() {
         // Arrange
-        envoy.set(variable, "from the environment")
+        set(variable, "from the environment")
         use _ <- result.try(
-          file.write(default_path, "DREAM_CONFIG_TEST_VALUE=from default\n")
-          |> result.map_error(file.error_to_string),
+          write(default_path, "DREAM_CONFIG_TEST_VALUE=from default\n")
+          |> result.map_error(error_to_string),
         )
-        use _ <- result.try(described(loader.load_dotenv()))
+        use _ <- result.try(described(load_dotenv()))
 
         // Act
         let result = envoy.get(variable)
@@ -489,8 +489,8 @@ pub fn tests() -> TestSuite {
       it("the fixture starts with the bytes EF BB BF", fn() {
         // Act
         let result =
-          file.read(byte_order_mark_path)
-          |> result.map(string.starts_with(_, "\u{FEFF}"))
+          read(byte_order_mark_path)
+          |> result.map(starts_with(_, "\u{FEFF}"))
 
         // Assert
         result
@@ -500,10 +500,8 @@ pub fn tests() -> TestSuite {
       }),
       it("load_dotenv_from does not put the mark in the first name", fn() {
         // Arrange
-        envoy.unset(variable)
-        use _ <- result.try(
-          described(loader.load_dotenv_from(byte_order_mark_path)),
-        )
+        unset(variable)
+        use _ <- result.try(described(load_dotenv_from(byte_order_mark_path)))
 
         // Act
         let result = envoy.get(variable)
@@ -518,7 +516,7 @@ pub fn tests() -> TestSuite {
     group("empty values", [
       it("get returns an empty value", fn() {
         // Arrange
-        envoy.set(variable, "")
+        set(variable, "")
 
         // Act
         let result = loader.get(variable)
@@ -531,10 +529,10 @@ pub fn tests() -> TestSuite {
       }),
       it("get_required rejects an empty value", fn() {
         // Arrange
-        envoy.set(variable, "")
+        set(variable, "")
 
         // Act
-        let result = loader.get_required(variable)
+        let result = get_required(variable)
 
         // Assert
         result
@@ -544,10 +542,10 @@ pub fn tests() -> TestSuite {
       }),
       it("get_required_int rejects an empty value", fn() {
         // Arrange
-        envoy.set(variable, "")
+        set(variable, "")
 
         // Act
-        let result = loader.get_required_int(variable)
+        let result = get_required_int(variable)
 
         // Assert
         result
@@ -559,9 +557,9 @@ pub fn tests() -> TestSuite {
     group("load_dotenv_override_from", [
       it("replaces a variable that is already set", fn() {
         // Arrange
-        envoy.set(variable, "from the environment")
+        set(variable, "from the environment")
         use _ <- result.try(
-          described(loader.load_dotenv_override_from(precedence_path)),
+          described(load_dotenv_override_from(precedence_path)),
         )
 
         // Act
@@ -575,9 +573,9 @@ pub fn tests() -> TestSuite {
       }),
       it("replaces a variable that is set to empty", fn() {
         // Arrange
-        envoy.set(variable, "")
+        set(variable, "")
         use _ <- result.try(
-          described(loader.load_dotenv_override_from(precedence_path)),
+          described(load_dotenv_override_from(precedence_path)),
         )
 
         // Act
@@ -591,9 +589,9 @@ pub fn tests() -> TestSuite {
       }),
       it("sets a variable that is not set", fn() {
         // Arrange
-        envoy.unset(variable)
+        unset(variable)
         use _ <- result.try(
-          described(loader.load_dotenv_override_from(precedence_path)),
+          described(load_dotenv_override_from(precedence_path)),
         )
 
         // Act
@@ -607,9 +605,9 @@ pub fn tests() -> TestSuite {
       }),
       it("uses the last line for a repeated name", fn() {
         // Arrange
-        envoy.set(repeated, "from the environment")
+        set(repeated, "from the environment")
         use _ <- result.try(
-          described(loader.load_dotenv_override_from(precedence_path)),
+          described(load_dotenv_override_from(precedence_path)),
         )
 
         // Act
@@ -624,7 +622,7 @@ pub fn tests() -> TestSuite {
       it("returns an error when the file does not exist", fn() {
         // Act
         let result =
-          loader.load_dotenv_override_from("test/fixtures/does_not_exist.env")
+          load_dotenv_override_from("test/fixtures/does_not_exist.env")
 
         // Assert
         result
@@ -638,10 +636,10 @@ pub fn tests() -> TestSuite {
     group("load_dotenv_override", [
       it("returns Ok(Nil) when there is no .env file", fn() {
         // Arrange
-        use _ <- result.try(test_file.delete_if_present(default_path))
+        use _ <- result.try(delete_if_present(default_path))
 
         // Act
-        let result = loader.load_dotenv_override()
+        let result = load_dotenv_override()
 
         // Assert
         result
@@ -653,12 +651,12 @@ pub fn tests() -> TestSuite {
       }),
       it("replaces a variable that is already set", fn() {
         // Arrange
-        envoy.set(variable, "from the environment")
+        set(variable, "from the environment")
         use _ <- result.try(
-          file.write(default_path, "DREAM_CONFIG_TEST_VALUE=from default\n")
-          |> result.map_error(file.error_to_string),
+          write(default_path, "DREAM_CONFIG_TEST_VALUE=from default\n")
+          |> result.map_error(error_to_string),
         )
-        use _ <- result.try(described(loader.load_dotenv_override()))
+        use _ <- result.try(described(load_dotenv_override()))
 
         // Act
         let result = envoy.get(variable)
@@ -672,12 +670,12 @@ pub fn tests() -> TestSuite {
       it("returns an error with the line number for a malformed file", fn() {
         // Arrange
         use _ <- result.try(
-          file.write(default_path, "DREAM_CONFIG_TEST_DEFAULT\n")
-          |> result.map_error(file.error_to_string),
+          write(default_path, "DREAM_CONFIG_TEST_DEFAULT\n")
+          |> result.map_error(error_to_string),
         )
 
         // Act
-        let result = loader.load_dotenv_override()
+        let result = load_dotenv_override()
 
         // Assert
         result
@@ -690,12 +688,12 @@ pub fn tests() -> TestSuite {
       it("returns EmptyName for a line with no name", fn() {
         // Arrange
         use _ <- result.try(
-          file.write(bad_line_path, "OK=1\n=value\n")
-          |> result.map_error(file.error_to_string),
+          write(bad_line_path, "OK=1\n=value\n")
+          |> result.map_error(error_to_string),
         )
 
         // Act
-        let result = loader.load_dotenv_from(bad_line_path)
+        let result = load_dotenv_from(bad_line_path)
 
         // Assert
         result
@@ -706,12 +704,12 @@ pub fn tests() -> TestSuite {
       it("returns QuoteNotClosed for a single quote", fn() {
         // Arrange
         use _ <- result.try(
-          file.write(bad_line_path, "OK=1\nNAME='open\n")
-          |> result.map_error(file.error_to_string),
+          write(bad_line_path, "OK=1\nNAME='open\n")
+          |> result.map_error(error_to_string),
         )
 
         // Act
-        let result = loader.load_dotenv_from(bad_line_path)
+        let result = load_dotenv_from(bad_line_path)
 
         // Assert
         result
@@ -722,12 +720,12 @@ pub fn tests() -> TestSuite {
       it("returns QuoteNotClosed for a backtick", fn() {
         // Arrange
         use _ <- result.try(
-          file.write(bad_line_path, "NAME=`open\n")
-          |> result.map_error(file.error_to_string),
+          write(bad_line_path, "NAME=`open\n")
+          |> result.map_error(error_to_string),
         )
 
         // Act
-        let result = loader.load_dotenv_from(bad_line_path)
+        let result = load_dotenv_from(bad_line_path)
 
         // Assert
         result
@@ -738,12 +736,12 @@ pub fn tests() -> TestSuite {
       it("returns TextAfterClosingQuote for text after a quote", fn() {
         // Arrange
         use _ <- result.try(
-          file.write(bad_line_path, "NAME=\"value\" more\n")
-          |> result.map_error(file.error_to_string),
+          write(bad_line_path, "NAME=\"value\" more\n")
+          |> result.map_error(error_to_string),
         )
 
         // Act
-        let result = loader.load_dotenv_from(bad_line_path)
+        let result = load_dotenv_from(bad_line_path)
 
         // Assert
         result
@@ -786,34 +784,31 @@ pub fn tests() -> TestSuite {
         |> or_fail_with("describe should give the text")
       }),
     ]),
-    group("describe_load_error", [
+    group("format_load_error", [
       it("describes FileNotFound('.env')", fn() {
         // Act
-        let result = loader.describe_load_error(FileNotFound(".env"))
+        let result = format_load_error(FileNotFound(".env"))
 
         // Assert
         result
         |> should
         |> be_equal("Cannot load .env file at .env: the file does not exist")
-        |> or_fail_with("describe_load_error should give the text")
+        |> or_fail_with("format_load_error should give the text")
       }),
       it("describes FileNotReadable('.env', 'permission denied')", fn() {
         // Act
         let result =
-          loader.describe_load_error(FileNotReadable(
-            ".env",
-            "permission denied",
-          ))
+          format_load_error(FileNotReadable(".env", "permission denied"))
 
         // Assert
         result
         |> should
         |> be_equal("Cannot load .env file at .env: permission denied")
-        |> or_fail_with("describe_load_error should give the text")
+        |> or_fail_with("format_load_error should give the text")
       }),
       it("describes FileNotUtf8('.env')", fn() {
         // Act
-        let result = loader.describe_load_error(FileNotUtf8(".env"))
+        let result = format_load_error(FileNotUtf8(".env"))
 
         // Assert
         result
@@ -821,11 +816,11 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           "Cannot load .env file at .env: the file is not valid UTF-8",
         )
-        |> or_fail_with("describe_load_error should give the text")
+        |> or_fail_with("format_load_error should give the text")
       }),
       it("describes MissingEquals('.env', 2)", fn() {
         // Act
-        let result = loader.describe_load_error(MissingEquals(".env", 2))
+        let result = format_load_error(MissingEquals(".env", 2))
 
         // Assert
         result
@@ -833,11 +828,11 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           "Cannot load .env file at .env: line 2: expected NAME=VALUE",
         )
-        |> or_fail_with("describe_load_error should give the text")
+        |> or_fail_with("format_load_error should give the text")
       }),
       it("describes EmptyName('.env', 2)", fn() {
         // Act
-        let result = loader.describe_load_error(EmptyName(".env", 2))
+        let result = format_load_error(EmptyName(".env", 2))
 
         // Assert
         result
@@ -845,12 +840,11 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           "Cannot load .env file at .env: line 2: expected NAME=VALUE",
         )
-        |> or_fail_with("describe_load_error should give the text")
+        |> or_fail_with("format_load_error should give the text")
       }),
       it("describes QuoteNotClosed('.env', 1, DoubleQuote)", fn() {
         // Act
-        let result =
-          loader.describe_load_error(QuoteNotClosed(".env", 1, DoubleQuote))
+        let result = format_load_error(QuoteNotClosed(".env", 1, DoubleQuote))
 
         // Assert
         result
@@ -858,12 +852,11 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           "Cannot load .env file at .env: line 1: the double quote is not closed",
         )
-        |> or_fail_with("describe_load_error should give the text")
+        |> or_fail_with("format_load_error should give the text")
       }),
       it("describes QuoteNotClosed('.env', 1, SingleQuote)", fn() {
         // Act
-        let result =
-          loader.describe_load_error(QuoteNotClosed(".env", 1, SingleQuote))
+        let result = format_load_error(QuoteNotClosed(".env", 1, SingleQuote))
 
         // Assert
         result
@@ -871,12 +864,11 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           "Cannot load .env file at .env: line 1: the single quote is not closed",
         )
-        |> or_fail_with("describe_load_error should give the text")
+        |> or_fail_with("format_load_error should give the text")
       }),
       it("describes QuoteNotClosed('.env', 1, Backtick)", fn() {
         // Act
-        let result =
-          loader.describe_load_error(QuoteNotClosed(".env", 1, Backtick))
+        let result = format_load_error(QuoteNotClosed(".env", 1, Backtick))
 
         // Assert
         result
@@ -884,16 +876,12 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           "Cannot load .env file at .env: line 1: the backtick is not closed",
         )
-        |> or_fail_with("describe_load_error should give the text")
+        |> or_fail_with("format_load_error should give the text")
       }),
       it("describes TextAfterClosingQuote('.env', 1, SingleQuote)", fn() {
         // Act
         let result =
-          loader.describe_load_error(TextAfterClosingQuote(
-            ".env",
-            1,
-            SingleQuote,
-          ))
+          format_load_error(TextAfterClosingQuote(".env", 1, SingleQuote))
 
         // Assert
         result
@@ -901,16 +889,16 @@ pub fn tests() -> TestSuite {
         |> be_equal(
           "Cannot load .env file at .env: line 1: unexpected text after the closing single quote",
         )
-        |> or_fail_with("describe_load_error should give the text")
+        |> or_fail_with("format_load_error should give the text")
       }),
     ]),
     group("load_dotenv", [
       it("returns Ok(Nil) when there is no .env file", fn() {
         // Arrange
-        use _ <- result.try(test_file.delete_if_present(default_path))
+        use _ <- result.try(delete_if_present(default_path))
 
         // Act
-        let result = loader.load_dotenv()
+        let result = load_dotenv()
 
         // Assert
         result
@@ -921,12 +909,12 @@ pub fn tests() -> TestSuite {
       it("returns Ok(Nil) for a valid .env file", fn() {
         // Arrange
         use _ <- result.try(
-          file.write(default_path, "DREAM_CONFIG_TEST_VALUE=from default\n")
-          |> result.map_error(file.error_to_string),
+          write(default_path, "DREAM_CONFIG_TEST_VALUE=from default\n")
+          |> result.map_error(error_to_string),
         )
 
         // Act
-        let result = loader.load_dotenv()
+        let result = load_dotenv()
 
         // Assert
         result
@@ -936,12 +924,12 @@ pub fn tests() -> TestSuite {
       }),
       it("sets the variables of a valid .env file", fn() {
         // Arrange
-        envoy.unset(variable)
+        unset(variable)
         use _ <- result.try(
-          file.write(default_path, "DREAM_CONFIG_TEST_VALUE=from default\n")
-          |> result.map_error(file.error_to_string),
+          write(default_path, "DREAM_CONFIG_TEST_VALUE=from default\n")
+          |> result.map_error(error_to_string),
         )
-        use _ <- result.try(described(loader.load_dotenv()))
+        use _ <- result.try(described(load_dotenv()))
 
         // Act
         let result = envoy.get(variable)
@@ -955,12 +943,12 @@ pub fn tests() -> TestSuite {
       it("returns an error with the line number for a malformed file", fn() {
         // Arrange
         use _ <- result.try(
-          file.write(default_path, "DREAM_CONFIG_TEST_DEFAULT\n")
-          |> result.map_error(file.error_to_string),
+          write(default_path, "DREAM_CONFIG_TEST_DEFAULT\n")
+          |> result.map_error(error_to_string),
         )
 
         // Act
-        let result = loader.load_dotenv()
+        let result = load_dotenv()
 
         // Assert
         result
@@ -971,16 +959,16 @@ pub fn tests() -> TestSuite {
       it("returns an error when the .env file cannot be read", fn() {
         // Arrange
         use _ <- result.try(
-          file.write(default_path, "DREAM_CONFIG_TEST_VALUE=1\n")
-          |> result.map_error(file.error_to_string),
+          write(default_path, "DREAM_CONFIG_TEST_VALUE=1\n")
+          |> result.map_error(error_to_string),
         )
         use _ <- result.try(
-          test_file.make_unreadable(default_path)
+          make_unreadable(default_path)
           |> result.replace_error("Cannot make the .env file unreadable"),
         )
 
         // Act
-        let result = loader.load_dotenv()
+        let result = load_dotenv()
 
         // Assert
         result
@@ -992,13 +980,11 @@ pub fn tests() -> TestSuite {
   ])
 }
 
-fn described(loaded: Result(Nil, loader.LoadError)) -> Result(Nil, String) {
-  loaded |> result.map_error(loader.describe_load_error)
+fn described(loaded: Result(Nil, LoadError)) -> Result(Nil, String) {
+  loaded |> result.map_error(format_load_error)
 }
 
-fn expect_load_error(
-  loaded: Result(Nil, loader.LoadError),
-) -> Result(Nil, String) {
+fn expect_load_error(loaded: Result(Nil, LoadError)) -> Result(Nil, String) {
   case loaded {
     Ok(Nil) -> Error("The file should not load")
     Error(_) -> Ok(Nil)

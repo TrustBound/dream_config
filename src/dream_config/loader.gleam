@@ -6,11 +6,14 @@
 ////
 //// ## Quick Start
 ////
-//// ### Read the settings into a record <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/readme_quick_start.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+//// ### Read the settings into a record <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/readme_quick_start.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ////
 //// ```gleam
-//// import dream_config/loader.{type ConfigError} as config
-//// import gleam/result
+//// import dream_config/loader.{
+////   type ConfigError, get_bool, get_optional, get_required, get_required_int,
+//// }
+//// import gleam/option.{unwrap}
+//// import gleam/result.{try}
 ////
 //// pub type Settings {
 ////   Settings(database_url: String, port: Int, debug_mode: Bool, api_key: String)
@@ -18,12 +21,12 @@
 ////
 //// pub fn load_settings() -> Result(Settings, ConfigError) {
 ////   // Required: the error names the variable that is not set, empty or wrong
-////   use database_url <- result.try(config.get_required("DATABASE_URL"))
-////   use port <- result.try(config.get_required_int("PORT"))
+////   use database_url <- try(get_required("DATABASE_URL"))
+////   use port <- try(get_required_int("PORT"))
 ////
 ////   // Optional, with defaults
-////   let debug_mode = config.get_bool("DEBUG")
-////   let api_key = config.get("API_KEY") |> result.unwrap("default-key")
+////   let debug_mode = get_bool("DEBUG")
+////   let api_key = get_optional("API_KEY") |> unwrap("default-key")
 ////
 ////   Ok(Settings(database_url:, port:, debug_mode:, api_key:))
 //// }
@@ -45,14 +48,16 @@
 //// The read functions return `Result(_, ConfigError)`. Match on `NotSet`,
 //// `NotAnInteger` or `Empty`, or turn the error into text with `describe`.
 //// The load functions return `Result(Nil, LoadError)`, and
-//// `describe_load_error` gives its text.
+//// `format_load_error` gives its text.
 
-import dream_config/internal/dotenv.{type ParseError, type Variable}
-import envoy
-import gleam/int
-import gleam/list
-import gleam/result
-import gleam/string
+import dream_config/dotenv.{type ParseError, type Variable}
+import dream_errors.{Invalid, NotFound, Unavailable}
+import envoy.{set}
+import gleam/int.{to_string}
+import gleam/list.{each, filter}
+import gleam/option.{type Option, None, Some}
+import gleam/result.{is_ok, map_error, replace_error, try}
+import gleam/string.{lowercase}
 
 const default_dotenv_path = ".env"
 
@@ -74,7 +79,7 @@ pub type ConfigError {
 ///
 /// `path` is the path of the file. `line` is the line number (from 1) of the
 /// line that is not valid. For a quote that is not closed, it is the line of
-/// the opening quote. `describe_load_error` gives the text for a log line.
+/// the opening quote. `format_load_error` gives the text for a log line.
 pub type LoadError {
   /// No file is at the path. `load_dotenv()` does not return this error,
   /// because the default `.env` file is optional.
@@ -118,9 +123,6 @@ type Precedence {
   FileWins
 }
 
-@external(erlang, "dream_config_ffi", "read_text_file")
-fn read_text_file(path: String) -> Result(String, ReadError)
-
 /// Load `.env` file from the default location
 ///
 /// Reads the `.env` file in the current working directory and sets each
@@ -152,18 +154,18 @@ fn read_text_file(path: String) -> Result(String, ReadError)
 ///
 /// ## Example
 ///
-/// ### Load the .env file at startup <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/doc_load_dotenv.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Load the .env file at startup <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_load_dotenv.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_config/loader as config
-/// import gleam/result
+/// import dream_config/loader.{
+///   describe, format_load_error, get_required, load_dotenv,
+/// }
+/// import gleam/result.{map_error, try}
 ///
 /// pub fn database_url_at_startup() -> Result(String, String) {
 ///   // A missing .env file is not an error, a malformed one is
-///   use _ <- result.try(
-///     config.load_dotenv() |> result.map_error(config.describe_load_error),
-///   )
-///   config.get_required("DATABASE_URL") |> result.map_error(config.describe)
+///   use _ <- try(load_dotenv() |> map_error(format_load_error))
+///   get_required("DATABASE_URL") |> map_error(describe)
 /// }
 /// ```
 pub fn load_dotenv() -> Result(Nil, LoadError) {
@@ -189,19 +191,21 @@ pub fn load_dotenv() -> Result(Nil, LoadError) {
 ///
 /// ## Example
 ///
-/// ### Let the .env file win <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/doc_load_dotenv_override.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Let the .env file win <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_load_dotenv_override.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_config/loader as config
-/// import gleam/result
+/// import dream_config/loader.{
+///   describe, format_load_error, get_required, load_dotenv_override,
+/// }
+/// import gleam/result.{map_error, try}
 ///
 /// pub fn database_url_from_file() -> Result(String, String) {
 ///   // The value in the .env file replaces a variable that is already set
-///   use _ <- result.try(
-///     config.load_dotenv_override()
-///     |> result.map_error(config.describe_load_error),
+///   use _ <- try(
+///     load_dotenv_override()
+///     |> map_error(format_load_error),
 ///   )
-///   config.get_required("DATABASE_URL") |> result.map_error(config.describe)
+///   get_required("DATABASE_URL") |> map_error(describe)
 /// }
 /// ```
 pub fn load_dotenv_override() -> Result(Nil, LoadError) {
@@ -228,14 +232,14 @@ pub fn load_dotenv_override() -> Result(Nil, LoadError) {
 ///
 /// ## Example
 ///
-/// ### Load a .env file from a path <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/doc_load_dotenv_from.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Load a .env file from a path <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_load_dotenv_from.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_config/loader.{type LoadError} as config
+/// import dream_config/loader.{type LoadError, load_dotenv_from}
 ///
 /// pub fn load_settings_file(path: String) -> Result(Nil, LoadError) {
 ///   // For example "/etc/myapp/.env". A missing file is an error.
-///   config.load_dotenv_from(path)
+///   load_dotenv_from(path)
 /// }
 /// ```
 pub fn load_dotenv_from(path: String) -> Result(Nil, LoadError) {
@@ -260,91 +264,18 @@ pub fn load_dotenv_from(path: String) -> Result(Nil, LoadError) {
 ///
 /// ## Example
 ///
-/// ### Let a file from a path win <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/doc_load_dotenv_override_from.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Let a file from a path win <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_load_dotenv_override_from.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_config/loader.{type LoadError} as config
+/// import dream_config/loader.{type LoadError, load_dotenv_override_from}
 ///
 /// pub fn load_profile(path: String) -> Result(Nil, LoadError) {
 ///   // For example "config/staging.env". Its values replace the ones that are set.
-///   config.load_dotenv_override_from(path)
+///   load_dotenv_override_from(path)
 /// }
 /// ```
 pub fn load_dotenv_override_from(path: String) -> Result(Nil, LoadError) {
   load_file(path, FileWins)
-}
-
-fn load_default_file(precedence: Precedence) -> Result(Nil, LoadError) {
-  case read_text_file(default_dotenv_path) {
-    Ok(text) -> set_variables_from_text(default_dotenv_path, text, precedence)
-    Error(ReadMissing) -> Ok(Nil)
-    Error(error) ->
-      Error(load_error_from_read_error(default_dotenv_path, error))
-  }
-}
-
-fn load_file(path: String, precedence: Precedence) -> Result(Nil, LoadError) {
-  use text <- result.try(
-    read_text_file(path)
-    |> result.map_error(load_error_from_read_error(path, _)),
-  )
-  set_variables_from_text(path, text, precedence)
-}
-
-/// Decides which variables to set from the environment as it is before the
-/// load, so that a name on two lines of the file gets the value of the last
-/// line with both precedences.
-fn set_variables_from_text(
-  path: String,
-  text: String,
-  precedence: Precedence,
-) -> Result(Nil, LoadError) {
-  use variables <- result.try(
-    dotenv.parse(text)
-    |> result.map_error(load_error_from_parse_error(path, _)),
-  )
-  variables
-  |> list.filter(should_set(_, precedence))
-  |> list.each(set_variable)
-  Ok(Nil)
-}
-
-fn should_set(variable: Variable, precedence: Precedence) -> Bool {
-  case precedence {
-    FileWins -> True
-    EnvironmentWins -> !is_set(variable.name)
-  }
-}
-
-fn set_variable(variable: Variable) -> Nil {
-  envoy.set(variable.name, variable.value)
-}
-
-fn load_error_from_read_error(path: String, error: ReadError) -> LoadError {
-  case error {
-    ReadMissing -> FileNotFound(path)
-    ReadNotUtf8 -> FileNotUtf8(path)
-    ReadFailed(reason) -> FileNotReadable(path, reason)
-  }
-}
-
-fn load_error_from_parse_error(path: String, error: ParseError) -> LoadError {
-  case error {
-    dotenv.MissingEquals(line) -> MissingEquals(path, line)
-    dotenv.EmptyName(line) -> EmptyName(path, line)
-    dotenv.QuoteNotClosed(line, quote) ->
-      QuoteNotClosed(path, line, quote_from_parser(quote))
-    dotenv.TextAfterClosingQuote(line, quote) ->
-      TextAfterClosingQuote(path, line, quote_from_parser(quote))
-  }
-}
-
-fn quote_from_parser(quote: dotenv.Quote) -> Quote {
-  case quote {
-    dotenv.DoubleQuote -> DoubleQuote
-    dotenv.SingleQuote -> SingleQuote
-    dotenv.Backtick -> Backtick
-  }
 }
 
 /// Describe a `LoadError` in one line
@@ -365,62 +296,19 @@ fn quote_from_parser(quote: dotenv.Quote) -> Quote {
 ///
 /// ## Example
 ///
-/// ### Load a file or explain why not <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/doc_describe_load_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Load a file or explain why not <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_describe_load_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_config/loader as config
-/// import gleam/result
+/// import dream_config/loader.{format_load_error, load_dotenv_from}
+/// import gleam/result.{map_error}
 ///
 /// pub fn load_or_explain(path: String) -> Result(Nil, String) {
-///   config.load_dotenv_from(path)
-///   |> result.map_error(config.describe_load_error)
+///   load_dotenv_from(path)
+///   |> map_error(format_load_error)
 /// }
 /// ```
-pub fn describe_load_error(error: LoadError) -> String {
+pub fn format_load_error(error: LoadError) -> String {
   "Cannot load .env file at " <> error.path <> ": " <> load_error_reason(error)
-}
-
-fn load_error_reason(error: LoadError) -> String {
-  case error {
-    FileNotFound(_) -> "the file does not exist"
-    FileNotReadable(_, reason) -> reason
-    FileNotUtf8(_) -> "the file is not valid UTF-8"
-    MissingEquals(_, line) | EmptyName(_, line) ->
-      line_reason(line, "expected NAME=VALUE")
-    QuoteNotClosed(_, line, quote) ->
-      line_reason(line, "the " <> quote_name(quote) <> " is not closed")
-    TextAfterClosingQuote(_, line, quote) ->
-      line_reason(
-        line,
-        "unexpected text after the closing " <> quote_name(quote),
-      )
-  }
-}
-
-fn line_reason(line: Int, reason: String) -> String {
-  "line " <> int.to_string(line) <> ": " <> reason
-}
-
-fn quote_name(quote: Quote) -> String {
-  case quote {
-    DoubleQuote -> "double quote"
-    SingleQuote -> "single quote"
-    Backtick -> "backtick"
-  }
-}
-
-/// Returns the value of a variable, or `NotSet`. This is the only place that
-/// decides whether a variable is set: a variable with an empty value is set.
-fn lookup(name: String) -> Result(String, ConfigError) {
-  envoy.get(name) |> result.replace_error(NotSet(name))
-}
-
-fn is_set(name: String) -> Bool {
-  result.is_ok(lookup(name))
-}
-
-fn parse_int(name: String, value: String) -> Result(Int, ConfigError) {
-  int.parse(value) |> result.replace_error(NotAnInteger(name, value))
 }
 
 /// Get a required environment variable
@@ -442,21 +330,20 @@ fn parse_int(name: String, value: String) -> Result(Int, ConfigError) {
 ///
 /// ## Example
 ///
-/// ### Read a required value <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/doc_get_required.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read a required value <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_get_required.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_config/loader as config
+/// import dream_config/loader.{describe, get_required}
 ///
 /// pub fn database_url() -> Result(String, String) {
-///   case config.get_required("DATABASE_URL") {
+///   case get_required("DATABASE_URL") {
 ///     Ok(url) -> Ok(url)
-///     Error(error) ->
-///       Error("Cannot start the application: " <> config.describe(error))
+///     Error(error) -> Error("Cannot start the application: " <> describe(error))
 ///   }
 /// }
 /// ```
 pub fn get_required(name: String) -> Result(String, ConfigError) {
-  use value <- result.try(lookup(name))
+  use value <- try(lookup(name))
   case value {
     "" -> Error(Empty(name))
     _ -> Ok(value)
@@ -481,17 +368,14 @@ pub fn get_required(name: String) -> Result(String, ConfigError) {
 ///
 /// ## Example
 ///
-/// ### Read an optional value <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/doc_get.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read an optional value <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_get.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_config/loader as config
+/// import dream_config/loader.{get_optional}
 /// import gleam/option.{type Option}
 ///
 /// pub fn api_key() -> Option(String) {
-///   case config.get("API_KEY") {
-///     Ok(key) -> option.Some(key)
-///     Error(_) -> option.None
-///   }
+///   get_optional("API_KEY")
 /// }
 /// ```
 pub fn get(name: String) -> Result(String, ConfigError) {
@@ -517,20 +401,20 @@ pub fn get(name: String) -> Result(String, ConfigError) {
 ///
 /// ## Example
 ///
-/// ### Use a default only when the setting is not set <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/guide_typed_values_port.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Use a default only when the setting is not set <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/guide_typed_values_port.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_config/loader.{type ConfigError, NotSet} as config
+/// import dream_config/loader.{type ConfigError, NotSet, get_int}
 ///
 /// pub fn port() -> Result(Int, ConfigError) {
-///   case config.get_int("PORT") {
+///   case get_int("PORT") {
 ///     Error(NotSet(_)) -> Ok(3000)
 ///     other -> other
 ///   }
 /// }
 /// ```
 pub fn get_int(name: String) -> Result(Int, ConfigError) {
-  use value <- result.try(lookup(name))
+  use value <- try(lookup(name))
   parse_int(name, value)
 }
 
@@ -552,20 +436,20 @@ pub fn get_int(name: String) -> Result(Int, ConfigError) {
 ///
 /// ## Example
 ///
-/// ### Read a required integer <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/doc_get_required_int.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Read a required integer <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_get_required_int.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_config/loader.{type ConfigError} as config
-/// import gleam/int
-/// import gleam/result
+/// import dream_config/loader.{type ConfigError, get_required_int}
+/// import gleam/int.{to_string}
+/// import gleam/result.{try}
 ///
 /// pub fn listen_address() -> Result(String, ConfigError) {
-///   use port <- result.try(config.get_required_int("PORT"))
-///   Ok("0.0.0.0:" <> int.to_string(port))
+///   use port <- try(get_required_int("PORT"))
+///   Ok("0.0.0.0:" <> to_string(port))
 /// }
 /// ```
 pub fn get_required_int(name: String) -> Result(Int, ConfigError) {
-  use value <- result.try(get_required(name))
+  use value <- try(get_required(name))
   parse_int(name, value)
 }
 
@@ -582,15 +466,15 @@ pub fn get_required_int(name: String) -> Result(Int, ConfigError) {
 ///
 /// ## Example
 ///
-/// ### Describe a problem with PORT <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/doc_describe.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Describe a problem with PORT <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_describe.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_config/loader as config
+/// import dream_config/loader.{describe, get_required_int}
 ///
 /// pub fn port_problem() -> String {
-///   case config.get_required_int("PORT") {
+///   case get_required_int("PORT") {
 ///     Ok(_) -> "PORT is valid"
-///     Error(error) -> config.describe(error)
+///     Error(error) -> describe(error)
 ///   }
 /// }
 /// ```
@@ -626,13 +510,13 @@ pub fn describe(error: ConfigError) -> String {
 ///
 /// ## Example
 ///
-/// ### Pick a log level from DEBUG <a href="https://github.com/TrustBound/dream_config/blob/2.0.0/test/snippets/readme_boolean_values.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+/// ### Pick a log level from DEBUG <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/readme_boolean_values.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
 ///
 /// ```gleam
-/// import dream_config/loader as config
+/// import dream_config/loader.{get_bool}
 ///
 /// pub fn log_level() -> String {
-///   let debug_mode = config.get_bool("DEBUG")
+///   let debug_mode = get_bool("DEBUG")
 ///   case debug_mode {
 ///     True -> "debug"
 ///     False -> "info"
@@ -640,10 +524,198 @@ pub fn describe(error: ConfigError) -> String {
 /// }
 /// ```
 pub fn get_bool(name: String) -> Bool {
-  case lookup(name) {
-    Ok(value) -> is_true_value(string.lowercase(value))
-    Error(_) -> False
+  case get_optional(name) {
+    Some(value) -> is_true_value(lowercase(value))
+    None -> False
   }
+}
+
+/// Read a setting without treating an empty string as missing.
+///
+/// ## Example
+///
+/// ### Read a setting without treating an empty string as missing <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_get_optional.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_config/loader.{get_optional}
+/// import gleam/option.{type Option}
+///
+/// pub fn get_key() -> Option(String) {
+///   get_optional("API_KEY")
+/// }
+/// ```
+pub fn get_optional(name: String) -> Option(String) {
+  case envoy.get(name) {
+    Ok(value) -> Some(value)
+    Error(Nil) -> None
+  }
+}
+
+/// Keep the original ConfigError as the cause of a Dream error.
+///
+/// ## Example
+///
+/// ### Keep the original ConfigError as the cause of a Dream error <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_config_error_to_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_config/loader.{type ConfigError, NotSet, config_error_to_error}
+/// import dream_errors.{type Error}
+///
+/// pub fn get_error() -> Error(ConfigError) {
+///   config_error_to_error(NotSet("PORT"))
+/// }
+/// ```
+pub fn config_error_to_error(
+  error: ConfigError,
+) -> dream_errors.Error(ConfigError) {
+  case error {
+    NotSet(_) -> NotFound(describe(error), error)
+    Empty(_) | NotAnInteger(_, _) -> Invalid(describe(error), error)
+  }
+}
+
+/// Keep the original LoadError as the cause of a Dream error.
+///
+/// ## Example
+///
+/// ### Keep the original LoadError as the cause of a Dream error <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_load_error_to_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_config/loader.{type LoadError, FileNotFound, load_error_to_error}
+/// import dream_errors.{type Error}
+///
+/// pub fn get_error() -> Error(LoadError) {
+///   load_error_to_error(FileNotFound(".env"))
+/// }
+/// ```
+pub fn load_error_to_error(error: LoadError) -> dream_errors.Error(LoadError) {
+  case error {
+    FileNotFound(_) -> NotFound(format_load_error(error), error)
+    FileNotReadable(_, _) -> Unavailable(format_load_error(error), error)
+    _ -> Invalid(format_load_error(error), error)
+  }
+}
+
+@external(erlang, "dream_config_ffi", "read_text_file")
+fn load_text_file(path: String) -> Result(String, ReadError)
+
+fn load_default_file(precedence: Precedence) -> Result(Nil, LoadError) {
+  case load_text_file(default_dotenv_path) {
+    Ok(text) -> set_variables_from_text(default_dotenv_path, text, precedence)
+    Error(ReadMissing) -> Ok(Nil)
+    Error(error) ->
+      Error(load_error_from_read_error(default_dotenv_path, error))
+  }
+}
+
+fn load_file(path: String, precedence: Precedence) -> Result(Nil, LoadError) {
+  use text <- try(
+    load_text_file(path)
+    |> map_error(load_error_from_read_error(path, _)),
+  )
+  set_variables_from_text(path, text, precedence)
+}
+
+/// Decides which variables to set from the environment as it is before the
+/// load, so that a name on two lines of the file gets the value of the last
+/// line with both precedences.
+fn set_variables_from_text(
+  path: String,
+  text: String,
+  precedence: Precedence,
+) -> Result(Nil, LoadError) {
+  use variables <- try(
+    dotenv.parse(text)
+    |> map_error(load_error_from_parse_error(path, _)),
+  )
+  variables
+  |> filter(is_writable(_, precedence))
+  |> each(set_variable)
+  Ok(Nil)
+}
+
+fn is_writable(variable: Variable, precedence: Precedence) -> Bool {
+  case precedence {
+    FileWins -> True
+    EnvironmentWins -> !is_set(variable.name)
+  }
+}
+
+fn set_variable(variable: Variable) -> Nil {
+  set(variable.name, variable.value)
+}
+
+fn load_error_from_read_error(path: String, error: ReadError) -> LoadError {
+  case error {
+    ReadMissing -> FileNotFound(path)
+    ReadNotUtf8 -> FileNotUtf8(path)
+    ReadFailed(reason) -> FileNotReadable(path, reason)
+  }
+}
+
+fn load_error_from_parse_error(path: String, error: ParseError) -> LoadError {
+  case error {
+    dotenv.MissingEquals(line) -> MissingEquals(path, line)
+    dotenv.EmptyName(line) -> EmptyName(path, line)
+    dotenv.QuoteNotClosed(line, quote) ->
+      QuoteNotClosed(path, line, parser_quote_to_quote(quote))
+    dotenv.TextAfterClosingQuote(line, quote) ->
+      TextAfterClosingQuote(path, line, parser_quote_to_quote(quote))
+  }
+}
+
+fn parser_quote_to_quote(quote: dotenv.Quote) -> Quote {
+  case quote {
+    dotenv.DoubleQuote -> DoubleQuote
+    dotenv.SingleQuote -> SingleQuote
+    dotenv.Backtick -> Backtick
+  }
+}
+
+fn load_error_reason(error: LoadError) -> String {
+  case error {
+    FileNotFound(_) -> "the file does not exist"
+    FileNotReadable(_, reason) -> reason
+    FileNotUtf8(_) -> "the file is not valid UTF-8"
+    MissingEquals(_, line) | EmptyName(_, line) ->
+      format_line_reason(line, "expected NAME=VALUE")
+    QuoteNotClosed(_, line, quote) ->
+      format_line_reason(
+        line,
+        "the " <> get_quote_name(quote) <> " is not closed",
+      )
+    TextAfterClosingQuote(_, line, quote) ->
+      format_line_reason(
+        line,
+        "unexpected text after the closing " <> get_quote_name(quote),
+      )
+  }
+}
+
+fn format_line_reason(line: Int, reason: String) -> String {
+  "line " <> to_string(line) <> ": " <> reason
+}
+
+fn get_quote_name(quote: Quote) -> String {
+  case quote {
+    DoubleQuote -> "double quote"
+    SingleQuote -> "single quote"
+    Backtick -> "backtick"
+  }
+}
+
+/// Returns the value of a variable, or `NotSet`. This is the only place that
+/// decides whether a variable is set: a variable with an empty value is set.
+fn lookup(name: String) -> Result(String, ConfigError) {
+  envoy.get(name) |> replace_error(NotSet(name))
+}
+
+fn is_set(name: String) -> Bool {
+  is_ok(lookup(name))
+}
+
+fn parse_int(name: String, value: String) -> Result(Int, ConfigError) {
+  int.parse(value) |> replace_error(NotAnInteger(name, value))
 }
 
 fn is_true_value(lowercase_value: String) -> Bool {

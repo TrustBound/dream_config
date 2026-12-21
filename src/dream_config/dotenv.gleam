@@ -1,6 +1,6 @@
 //// Parser for the text of a `.env` file.
 ////
-//// This module is internal to `dream_config`. Use `dream_config/loader`.
+//// Read variables without changing the process environment. To set them, use `dream_config/loader`.
 ////
 //// The format is the one that the `dot_env` package reads:
 ////
@@ -18,12 +18,15 @@
 //// - Windows line endings (`\r\n`) are read as `\n`.
 //// - One byte order mark (U+FEFF) at the start of the text is skipped.
 
-import gleam/list
-import gleam/result
-import gleam/string
+import dream_errors.{Invalid}
+import gleam/int.{to_string}
+import gleam/list.{reverse}
+import gleam/result.{try}
+import gleam/string.{concat, replace, to_graphemes, trim, uppercase}
 
 /// One variable from a `.env` file.
 pub type Variable {
+  /// A name and its decoded value in the order they appeared in the file.
   Variable(name: String, value: String)
 }
 
@@ -44,8 +47,11 @@ pub type ParseError {
 
 /// The kind of quote around a value.
 pub type Quote {
+  /// A double-quoted value allows an escaped newline.
   DoubleQuote
+  /// A single-quoted value keeps a literal backslash before n.
   SingleQuote
+  /// A value between backticks can contain both kinds of quotation mark.
   Backtick
 }
 
@@ -54,15 +60,47 @@ pub type Quote {
 /// Returns `Error(ParseError)` for the first line that is not valid: a line
 /// with no `=`, an empty name, a quote that is not closed, or text after a
 /// closing quote.
+///
+/// ## Example
+///
+/// ### Read a variable <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_parse.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_config/dotenv.{type ParseError, type Variable, parse}
+///
+/// pub fn get_settings() -> Result(List(Variable), ParseError) {
+///   parse("PORT=8080")
+/// }
+/// ```
 pub fn parse(text: String) -> Result(List(Variable), ParseError) {
   text
-  |> skip_byte_order_mark
-  |> string.replace("\r\n", "\n")
-  |> string.to_graphemes
+  |> remove_byte_order_mark
+  |> replace("\r\n", "\n")
+  |> to_graphemes
   |> parse_lines(1, [])
 }
 
-fn skip_byte_order_mark(text: String) -> String {
+/// Keep the original ParseError as the cause of a Dream error.
+///
+/// ## Example
+///
+/// ### Keep the original ParseError as the cause of a Dream error <a href="https://github.com/TrustBound/dream_config/blob/3.0.0/test/snippets/doc_parse_error_to_error.gleam"><img align="right" alt="Tested snippet" src="https://img.shields.io/badge/%F0%9F%A7%AA_tested-snippet-lightgreen.svg?style=flat-square"></a>
+///
+/// ```gleam
+/// import dream_config/dotenv.{type ParseError, MissingEquals, parse_error_to_error}
+/// import dream_errors.{type Error}
+///
+/// pub fn get_error() -> Error(ParseError) {
+///   parse_error_to_error(MissingEquals(2))
+/// }
+/// ```
+pub fn parse_error_to_error(
+  error: ParseError,
+) -> dream_errors.Error(ParseError) {
+  Invalid("Invalid .env entry on line " <> to_string(error.line), error)
+}
+
+fn remove_byte_order_mark(text: String) -> String {
   case text {
     "\u{FEFF}" <> rest -> rest
     _ -> text
@@ -75,10 +113,10 @@ fn parse_lines(
   variables: List(Variable),
 ) -> Result(List(Variable), ParseError) {
   case characters {
-    [] -> Ok(list.reverse(variables))
+    [] -> Ok(reverse(variables))
     ["\n", ..rest] -> parse_lines(rest, line + 1, variables)
     [" ", ..rest] | ["\t", ..rest] -> parse_lines(rest, line, variables)
-    ["#", ..rest] -> parse_lines(skip_comment(rest), line, variables)
+    ["#", ..rest] -> parse_lines(remove_comment(rest), line, variables)
     ["e", "x", "p", "o", "r", "t", " ", ..rest] ->
       parse_lines(rest, line, variables)
     _ -> parse_variable(characters, line, variables)
@@ -90,9 +128,9 @@ fn parse_variable(
   line: Int,
   variables: List(Variable),
 ) -> Result(List(Variable), ParseError) {
-  use #(name, after_name) <- result.try(parse_name(characters, line, []))
-  use #(value, rest, next_line) <- result.try(parse_value(after_name, line))
-  let variable = Variable(name: string.uppercase(name), value: value)
+  use #(name, after_name) <- try(parse_name(characters, line, []))
+  use #(value, rest, next_line) <- try(parse_value(after_name, line))
+  let variable = Variable(name: uppercase(name), value: value)
   parse_lines(rest, next_line, [variable, ..variables])
 }
 
@@ -102,13 +140,13 @@ fn parse_name(
   name: List(String),
 ) -> Result(#(String, List(String)), ParseError) {
   case characters {
-    ["=", ..rest] -> check_name(join(name) |> string.trim, rest, line)
+    ["=", ..rest] -> validate_name(join(name) |> trim, rest, line)
     [] | ["\n", ..] -> Error(MissingEquals(line))
     [character, ..rest] -> parse_name(rest, line, [character, ..name])
   }
 }
 
-fn check_name(
+fn validate_name(
   name: String,
   rest: List(String),
   line: Int,
@@ -139,8 +177,8 @@ fn parse_unquoted(
   value: List(String),
 ) -> #(String, List(String), Int) {
   case characters {
-    [] | ["\n", ..] -> #(join(value) |> string.trim, characters, line)
-    ["#", ..rest] -> #(join(value) |> string.trim, skip_comment(rest), line)
+    [] | ["\n", ..] -> #(join(value) |> trim, characters, line)
+    ["#", ..rest] -> #(join(value) |> trim, remove_comment(rest), line)
     [character, ..rest] -> parse_unquoted(rest, line, [character, ..value])
   }
 }
@@ -152,29 +190,28 @@ fn parse_quoted(
   line: Int,
   value: List(String),
 ) -> Result(#(String, List(String), Int), ParseError) {
-  let quote_character = quote_character(quote)
-  case characters {
-    [] -> Error(QuoteNotClosed(opening_line, quote))
-    ["\\", character, ..rest] if character == quote_character ->
+  case characters, get_quote_character(quote) {
+    [], _ -> Error(QuoteNotClosed(opening_line, quote))
+    ["\\", character, ..rest], mark if character == mark ->
       parse_quoted(rest, quote, opening_line, line, [character, ..value])
-    ["\\", "n", ..rest] if quote_character == "\"" ->
+    ["\\", "n", ..rest], "\"" ->
       parse_quoted(rest, quote, opening_line, line, ["\n", ..value])
-    ["\n", ..rest] ->
+    ["\n", ..rest], _ ->
       parse_quoted(rest, quote, opening_line, line + 1, ["\n", ..value])
-    [character, ..rest] if character == quote_character ->
-      finish_quoted(rest, quote, line, join(value))
-    [character, ..rest] ->
+    [character, ..rest], mark if character == mark ->
+      parse_quoted_end(rest, quote, line, join(value))
+    [character, ..rest], _ ->
       parse_quoted(rest, quote, opening_line, line, [character, ..value])
   }
 }
 
-fn finish_quoted(
+fn parse_quoted_end(
   characters: List(String),
   quote: Quote,
   line: Int,
   value: String,
 ) -> Result(#(String, List(String), Int), ParseError) {
-  use rest <- result.try(skip_to_line_end(characters, quote, line))
+  use rest <- try(skip_to_line_end(characters, quote, line))
   Ok(#(value, rest, line))
 }
 
@@ -186,12 +223,12 @@ fn skip_to_line_end(
   case characters {
     [] | ["\n", ..] -> Ok(characters)
     [" ", ..rest] | ["\t", ..rest] -> skip_to_line_end(rest, quote, line)
-    ["#", ..rest] -> Ok(skip_comment(rest))
+    ["#", ..rest] -> Ok(remove_comment(rest))
     _ -> Error(TextAfterClosingQuote(line, quote))
   }
 }
 
-fn quote_character(quote: Quote) -> String {
+fn get_quote_character(quote: Quote) -> String {
   case quote {
     DoubleQuote -> "\""
     SingleQuote -> "'"
@@ -200,13 +237,13 @@ fn quote_character(quote: Quote) -> String {
 }
 
 /// Returns the characters from the end of the comment's line.
-fn skip_comment(characters: List(String)) -> List(String) {
+fn remove_comment(characters: List(String)) -> List(String) {
   case characters {
     [] | ["\n", ..] -> characters
-    [_, ..rest] -> skip_comment(rest)
+    [_, ..rest] -> remove_comment(rest)
   }
 }
 
 fn join(reversed_characters: List(String)) -> String {
-  reversed_characters |> list.reverse |> string.concat
+  reversed_characters |> reverse |> concat
 }

@@ -8,24 +8,24 @@ import dream_config/loader.{NotSet}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_each, describe, group, it}
-import envoy
-import snippets/release_migration_errors
-import snippets/release_migration_may_be_empty
+import envoy.{set, unset}
+import snippets/release_migration_errors.{port_hint}
+import snippets/release_migration_may_be_empty.{log_prefix}
 
 pub fn tests() -> TestSuite {
   describe("release notes snippets", [
     after_each(fn() {
-      envoy.unset("PORT")
-      envoy.unset("LOG_PREFIX")
+      unset("PORT")
+      unset("LOG_PREFIX")
       Ok(Nil)
     }),
     group("release_migration_errors.port_hint", [
       it("accepts a valid PORT", fn() {
         // Arrange
-        envoy.set("PORT", "8080")
+        set("PORT", "8080")
 
         // Act
-        let result = release_migration_errors.port_hint()
+        let result = port_hint()
 
         // Assert
         result
@@ -35,7 +35,7 @@ pub fn tests() -> TestSuite {
       }),
       it("matches NotSet", fn() {
         // Act
-        let result = release_migration_errors.port_hint()
+        let result = port_hint()
 
         // Assert
         result
@@ -45,10 +45,10 @@ pub fn tests() -> TestSuite {
       }),
       it("matches Empty", fn() {
         // Arrange
-        envoy.set("PORT", "")
+        set("PORT", "")
 
         // Act
-        let result = release_migration_errors.port_hint()
+        let result = port_hint()
 
         // Assert
         result
@@ -58,10 +58,10 @@ pub fn tests() -> TestSuite {
       }),
       it("matches NotAnInteger", fn() {
         // Arrange
-        envoy.set("PORT", "eighty")
+        set("PORT", "eighty")
 
         // Act
-        let result = release_migration_errors.port_hint()
+        let result = port_hint()
 
         // Assert
         result
@@ -73,10 +73,10 @@ pub fn tests() -> TestSuite {
     group("release_migration_may_be_empty.log_prefix", [
       it("returns an empty LOG_PREFIX", fn() {
         // Arrange
-        envoy.set("LOG_PREFIX", "")
+        set("LOG_PREFIX", "")
 
         // Act
-        let result = release_migration_may_be_empty.log_prefix()
+        let result = log_prefix()
 
         // Assert
         result
@@ -86,7 +86,7 @@ pub fn tests() -> TestSuite {
       }),
       it("returns NotSet when LOG_PREFIX is not set", fn() {
         // Act
-        let result = release_migration_may_be_empty.log_prefix()
+        let result = log_prefix()
 
         // Assert
         result

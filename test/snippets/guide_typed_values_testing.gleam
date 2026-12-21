@@ -6,13 +6,13 @@ import dream_config/loader.{NotAnInteger}
 import dream_test/matchers.{be_equal, or_fail_with, should}
 import dream_test/suite.{type TestSuite}
 import dream_test/unit.{after_each, describe, it}
-import envoy
+import envoy.{set, unset}
 import snippets/guide_typed_values_port.{port}
 
 pub fn tests() -> TestSuite {
   describe("port", [
     after_each(fn() {
-      envoy.unset("PORT")
+      unset("PORT")
       Ok(Nil)
     }),
     it("uses 3000 when PORT is not set", fn() {
@@ -27,7 +27,7 @@ pub fn tests() -> TestSuite {
     }),
     it("reads PORT when it is a number", fn() {
       // Arrange
-      envoy.set("PORT", "8080")
+      set("PORT", "8080")
 
       // Act
       let result = port()
@@ -40,7 +40,7 @@ pub fn tests() -> TestSuite {
     }),
     it("rejects a PORT that is not a number", fn() {
       // Arrange
-      envoy.set("PORT", "80a")
+      set("PORT", "80a")
 
       // Act
       let result = port()

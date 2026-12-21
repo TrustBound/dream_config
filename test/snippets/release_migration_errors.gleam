@@ -2,10 +2,10 @@
 ////
 //// Matches on the error value instead of the text of a message.
 
-import dream_config/loader.{Empty, NotAnInteger, NotSet} as config
+import dream_config/loader.{Empty, NotAnInteger, NotSet, get_required_int}
 
 pub fn port_hint() -> String {
-  case config.get_required_int("PORT") {
+  case get_required_int("PORT") {
     Ok(_) -> "PORT is valid"
     Error(NotSet(_)) -> "Set PORT, for example PORT=8080"
     Error(Empty(_)) -> "PORT is empty"

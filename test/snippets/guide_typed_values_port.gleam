@@ -2,10 +2,10 @@
 ////
 //// Uses a default only when PORT is not set. Every other error stops.
 
-import dream_config/loader.{type ConfigError, NotSet} as config
+import dream_config/loader.{type ConfigError, NotSet, get_int}
 
 pub fn port() -> Result(Int, ConfigError) {
-  case config.get_int("PORT") {
+  case get_int("PORT") {
     Error(NotSet(_)) -> Ok(3000)
     other -> other
   }
