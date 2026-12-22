@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Require `envoy` 1.2.0 or later within 1.x for compatibility with the standard library. See the [Rangefinder results](COMPATIBILITY.md).
 - Read variables without setting them with `dotenv.parse`. Use `loader.get_optional` for an optional setting.
 - Map configuration, file and parsing errors to Dream Errors 2 while preserving their original causes.
 - Run the full Dream Standards checker with `make check`.
