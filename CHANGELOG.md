@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Map configuration, file and parsing errors to Dream Errors 2 while preserving their original causes.
 - Run the full Dream Standards checker with `make check`.
 
+### Fixed
+
+- Show runtime and development dependencies in separate sections in the [Rangefinder example](COMPATIBILITY_REPORT.md#recommended-gleamtoml).
+
 ## [2.0.0] - 2026-11-24
 
 Version 1.1.0 was never released. Its changes are part of 2.0.0.
