@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.0.0] - Unreleased
 
+### Changed
+
+- Run the release checks on main in a separate verification job. The publishing job checks the tag and commit again and records the checksum returned by Hex.
+
 ### Breaking
 
 - Replace `loader.describe_load_error` with `loader.format_load_error`. Its message and the file loading rules are unchanged.
